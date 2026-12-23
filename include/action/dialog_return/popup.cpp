@@ -1,5 +1,7 @@
 #include "pch.hpp"
 
+#include "tools/display_name.hpp"
+
 #include "database/social.hpp"
 #include "database/trade.hpp"
 #include "onVariant/ConsoleMessage.hpp"
@@ -93,11 +95,11 @@ void popup(ENetEvent& event, const ::hPipe &hPipe)
         if (!world->accept_access_offers(pPeer->user_id)) return;
 
         if (pPeer->user_id == world->owner)
-            pPeer->display_growid = std::format("`2{}``", pPeer->growid);
+            pPeer->display_growid = display_name(*pPeer, '2');
         else if (std::ranges::find(world->access, pPeer->user_id) != world->access.end())
-            pPeer->display_growid = std::format("`^{}``", pPeer->growid);
+            pPeer->display_growid = display_name(*pPeer, '^');
         else
-            pPeer->display_growid = std::format("`w{}``", pPeer->growid);
+            pPeer->display_growid = display_name(*pPeer, 'w');
         send_varlist(event.peer, { "OnNameChanged", pPeer->display_growid }, pPeer->netid);
         send_gameMessage(event.peer, {.message = "action|play_sfx\nfile|audio/secret.wav\ndelayMS|0\n"});
 

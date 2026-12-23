@@ -2,6 +2,9 @@
 
 #include "onVariant/Action.hpp"
 
+#include "check.hpp"
+#include "banip.hpp"
+#include "banall.hpp"
 #include "resetworld.hpp"
 #include "one_hit.hpp"
 #include "msg.hpp"
@@ -25,7 +28,7 @@
 /* if you plan to use this outside of this file, please include in __command.hpp (^-^) - and just make it a void. */
 void help_return(ENetEvent& event, const std::string_view text)
 {
-    send_gameMessage(event.peer, {.message = "action|log\nmsg|>> Commands: /msg /friend /ignore /unignore /sb /time /who /me /find /warp /punch /skin /news /weather /ghost /ageworld /wave /dance /love /sleep /facepalm /fp /smh /yes /no /omg /idk /shrug /furious /rolleyes /foldarms /stubborn /fold /dab /sassy /dance2 /march /grumpy /shy"});
+    send_gameMessage(event.peer, {.message = "action|log\nmsg|>> Commands: /msg /friend /ignore /unignore /sb /time /who /me /find /warp /punch /skin /news /weather /ghost /check /banip /unbanip /banall /ageworld /wave /dance /love /sleep /facepalm /fp /smh /yes /no /omg /idk /shrug /furious /rolleyes /foldarms /stubborn /fold /dab /sassy /dance2 /march /grumpy /shy"});
 }
 
 const std::unordered_map<std::string_view, void(*)(ENetEvent&, std::string_view)> cmd_pool
@@ -47,6 +50,10 @@ const std::unordered_map<std::string_view, void(*)(ENetEvent&, std::string_view)
     {"/skin", skin},
     {"/setrole", setrole},
     {"/resetworld", resetworld},
+    {"/check", check},
+    {"/banip", banip},
+    {"/unbanip", unbanip},
+    {"/banall", banall},
     {"/news", news},
     {"/weather", weather},
     {"/ghost", ghost},

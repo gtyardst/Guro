@@ -3,6 +3,7 @@
 #include <cctype>
 
 #include "automate/holiday.hpp"
+#include "tools/ban.hpp"
 
 #include "tankIDName.hpp"
 
@@ -71,7 +72,24 @@ void action::tankIDName(ENetEvent& event, const std::string& header)
             catch (const std::logic_error &le) {} // @note std::invalid_argument std::out_of_range
         }
     }
+    for (std::size_t i = 0; i + 1 < pipes.size(); ++i)
+    {
+        for (const char *key : { "platformID", "deviceVersion", "game_version", "country", "mac", "rid", "wk", "hash", "hash2", "fhash", "zf", "meta", "player_age" })
+        {
+            if (pipes[i] != key) continue;
+
+            std::string value = pipes[i+1].substr(0, 64);
+            std::erase_if(value, [](char c) { return c == '`' || (unsigned char)c < 32; }); // @note isinya dikirim client, jangan sampai merusak dialog
+            pPeer->client_info[key] = value;
+        }
+    }
     if (atoi(protocol.c_str()) == 0) return; // @todo <226
+
+    if (ban::is_ip_banned(ban::ip_of(event.peer)))
+    {
+        send_gameMessage(event.peer, {.message = "action|logon_fail\n"});
+        return;
+    }
 
     bool loaded = false;
     if (pPeer->user_id > 0)

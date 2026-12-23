@@ -11,6 +11,7 @@
 void mysql_gateway::create_table_if_not_exist()
 {
     int error;
+    mysql_query(mysql, "CREATE TABLE IF NOT EXISTS banned_ip (ip VARCHAR(45) NOT NULL PRIMARY KEY)");
     error = mysql_query(mysql,
         "CREATE TABLE IF NOT EXISTS peer ("
         "uid INT AUTO_INCREMENT PRIMARY KEY,"

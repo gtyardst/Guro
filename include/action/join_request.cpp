@@ -1,5 +1,9 @@
 #include "pch.hpp"
 
+#include "tools/ban.hpp"
+
+#include "tools/display_name.hpp"
+
 #include "onVariant/EmoticonDataChanged.hpp"
 #include "onVariant/Spawn.hpp"
 #include "onVariant/BillboardChange.hpp"
@@ -44,6 +48,9 @@ void action::join_request(ENetEvent& event, const std::string &header, const std
 
         for (char &c : name) c = std::toupper(c); // @note start -> START
         
+        if (pPeer->role == role::PLAYER && ban::is_world_banned(name, pPeer->user_id))
+            throw std::runtime_error("`4You are banned from that world. Try again later.``");
+
         auto it = std::ranges::find(worlds, name, &::world::name);
         if (it == worlds.end()) 
             it = worlds.emplace(worlds.end(), name);
@@ -74,11 +81,11 @@ void action::join_request(ENetEvent& event, const std::string &header, const std
         } // @note delete name, first
         on::EmoticonDataChanged(event);
 
-        pPeer->display_growid = std::format("`w{}``", pPeer->growid);
+        pPeer->display_growid = display_name(*pPeer, 'w');
         if (pPeer->user_id == world.owner)
-            pPeer->display_growid = std::format("`2{}``", pPeer->growid);
+            pPeer->display_growid = display_name(*pPeer, '2');
         else if (std::ranges::find(world.access, pPeer->user_id) != world.access.end()) 
-            pPeer->display_growid = std::format("`^{}``", pPeer->growid);
+            pPeer->display_growid = display_name(*pPeer, '^');
 
         pPeer->rest_pos = world.spawn;
         pPeer->pos = world.spawn;

@@ -1,5 +1,7 @@
 #include "pch.hpp"
 
+#include "tools/display_name.hpp"
+
 #include "database/trade.hpp"
 #include "onVariant/RequestWorldSelectMenu.hpp"
 #include "onVariant/ConsoleMessage.hpp"
@@ -45,6 +47,6 @@ void action::quit_to_exit(ENetEvent& event, const std::string& header, bool skip
         worlds.erase(world); // @note only erase the world once nobody is left in it.
     }
 
-    pPeer->display_growid = std::format("`w{}``", pPeer->growid);
+    pPeer->display_growid = display_name(*pPeer, 'w');
     if (!skip_selection) on::RequestWorldSelectMenu(event);
 }

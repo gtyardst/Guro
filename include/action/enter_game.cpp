@@ -1,5 +1,7 @@
 #include "pch.hpp"
 
+#include "tools/display_name.hpp"
+
 #include "onVariant/RequestWorldSelectMenu.hpp"
 #include "onVariant/RequestGazette.hpp"
 #include "onVariant/ConsoleMessage.hpp"
@@ -13,7 +15,7 @@ void action::enter_game(ENetEvent& event, const std::string& header)
 {
     ::peer *pPeer = static_cast<::peer*>(event.peer->data);
 
-    pPeer->display_growid = std::format("`w{}``", pPeer->growid);
+    pPeer->display_growid = display_name(*pPeer, 'w');
     const auto friends = (pPeer->user_id > 0) ? social::get_friends(pPeer->user_id) : std::vector<social::social_entry>{};
     int online_friends = 0;
     const std::string logon_msg = std::format("`5>> Your friend `${}`` has logged on!``", pPeer->growid);

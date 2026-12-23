@@ -1,5 +1,7 @@
 #include "pch.hpp"
 
+#include "tools/display_name.hpp"
+
 #include "tools/string.hpp"
 
 #include "setrole.hpp"
@@ -42,6 +44,25 @@ void setrole(ENetEvent& event, const std::string_view text)
     };
     hStmt.bind_param(params);
     hStmt.execute();
+
+    peers("", PeerSearch::EVERYONE, [&target_growid, role_value](ENetPeer *peer)
+    {
+        ::peer *pOthers = static_cast<::peer*>(peer->data);
+        if (pOthers == nullptr || pOthers->growid.size() != target_growid.size()) return;
+        for (std::size_t i = 0; i < target_growid.size(); ++i)
+            if (std::tolower((unsigned char)pOthers->growid[i]) != std::tolower((unsigned char)target_growid[i])) return;
+
+        pOthers->role = (u_char)role_value;
+        if (pOthers->netid == 0) return;
+
+        pOthers->display_growid = display_name(*pOthers);
+        const std::string name = pOthers->display_growid;
+        const int netid = pOthers->netid;
+        peers(pOthers->recent_worlds.back(), PeerSearch::WORLD, [&name, netid](ENetPeer *viewer)
+        {
+            send_varlist(viewer, { "OnNameChanged", name }, netid);
+        });
+    });
 
     send_gameMessage(event.peer, {.message = std::format("action|log\nmsg|Set `w{}``'s role to `w{}``.", target_growid, role_str)});
 }

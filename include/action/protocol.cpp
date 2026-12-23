@@ -1,5 +1,6 @@
 #include "pch.hpp"
 #include "tools/whitelist.hpp"
+#include "tools/ban.hpp"
 #include "https/server_data.hpp"
 
 #include "protocol.hpp"
@@ -42,7 +43,7 @@ void action::protocol(ENetEvent& event, const std::string& header)
         
         return; // @note stop processing invalid protocol data
     }
-        if (!is_whitelisted(pPeer->growid))
+    if (ban::is_ip_banned(ban::ip_of(event.peer)) || !is_whitelisted(pPeer->growid))
     {
         send_gameMessage(event.peer, {.message = "action|logon_fail\n"});
         return;

@@ -2,6 +2,7 @@
 
 #include <cmath> // @note std::floor
 #include <deque> // @note std::deque
+#include <map>
 
 enum bgra : u_int
 {
@@ -163,6 +164,7 @@ public:
     u_int rl_dlg_sec{0};
     u_short rl_dlg_count{0};
     
+    std::map<std::string, std::string> client_info{}; // @note info dari paket login (untuk /check), tidak disimpan ke database
     bool one_hit_break{false}; // @note admin-only: 1 kali pukul langsung pecah
     bool dirty{false};
 };

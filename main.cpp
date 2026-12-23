@@ -3,6 +3,7 @@
     @version parent SHA: 729a7b969e2a6d60f8179a7e48b8f5a0e89ebed7 2026-12-20
 */
 #include "include/tools/whitelist.hpp"
+#include "include/tools/ban.hpp"
 #include "include/pch.hpp"
 #include "include/eventType/_eventType.hpp"
 
@@ -48,6 +49,7 @@ int main()
     load_whitelist();
     db.load_login(); // @note ./mysql_login.txt
     db.mysql_connect();
+    ban::load_ips();
 
     decode_items_dat();
     parse_store();

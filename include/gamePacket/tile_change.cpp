@@ -1,5 +1,7 @@
 #include "pch.hpp"
 
+#include "tools/display_name.hpp"
+
 #include "onVariant/NameChanged.hpp"
 #include "onVariant/SetClothing.hpp"
 #include "onVariant/Action.hpp"
@@ -444,7 +446,7 @@ else
 
                     if (pPeer->user_id == old_owner)
                     {
-                        pPeer->display_growid = std::format("`w{}``", pPeer->growid);
+                        pPeer->display_growid = display_name(*pPeer, 'w');
                         on::NameChanged(event);
                     }
                     remove_owned_world(*pPeer, world->name);
@@ -457,7 +459,7 @@ else
                         if (pOthers->user_id == old_owner ||
                             std::ranges::find(old_access, pOthers->user_id) != old_access.end())
                         {
-                            pOthers->display_growid = std::format("`w{}``", pOthers->growid);
+                            pOthers->display_growid = display_name(*pOthers, 'w');
                             send_varlist(peer, { "OnNameChanged", pOthers->display_growid }, pOthers->netid);
                         }
                     });
@@ -979,7 +981,7 @@ else
                         block.state[2] = (pPeer->facing_left) ? S_LEFT : S_RIGHT;
                         block.fg = item.id;
 
-                        pPeer->display_growid = std::format("`2{}``", pPeer->growid);
+                        pPeer->display_growid = display_name(*pPeer, '2');
                         on::NameChanged(event);
                         if (std::ranges::find(pPeer->my_worlds, world->name) == pPeer->my_worlds.end())
                         {

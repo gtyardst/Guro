@@ -1,5 +1,7 @@
 #include "pch.hpp"
 
+#include "tools/display_name.hpp"
+
 #include "onVariant/ConsoleMessage.hpp"
 #include "tools/string.hpp"
 
@@ -277,11 +279,11 @@ void remove_self_access(ENetEvent& event, const ::hPipe &hPipe)
     access->erase(it);
 
     if (pPeer->user_id == world->owner)
-        pPeer->display_growid = std::format("`2{}``", pPeer->growid);
+        pPeer->display_growid = display_name(*pPeer, '2');
     else if (std::ranges::find(world->access, pPeer->user_id) != world->access.end())
-        pPeer->display_growid = std::format("`^{}``", pPeer->growid);
+        pPeer->display_growid = display_name(*pPeer, '^');
     else
-        pPeer->display_growid = std::format("`w{}``", pPeer->growid);
+        pPeer->display_growid = display_name(*pPeer, 'w');
     send_varlist(event.peer, { "OnNameChanged", pPeer->display_growid }, pPeer->netid);
 
     send_tile_update(event, {
