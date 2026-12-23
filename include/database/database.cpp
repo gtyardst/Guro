@@ -12,6 +12,7 @@ void mysql_gateway::create_table_if_not_exist()
 {
     int error;
     mysql_query(mysql, "CREATE TABLE IF NOT EXISTS banned_ip (ip VARCHAR(45) NOT NULL PRIMARY KEY)");
+    mysql_query(mysql, "CREATE TABLE IF NOT EXISTS box_entry (world VARCHAR(24) NOT NULL, tile INT NOT NULL, uid INT NOT NULL, item_id INT NOT NULL, amount INT NOT NULL, message VARCHAR(128), created BIGINT DEFAULT 0)");
     error = mysql_query(mysql,
         "CREATE TABLE IF NOT EXISTS peer ("
         "uid INT AUTO_INCREMENT PRIMARY KEY,"
@@ -89,6 +90,8 @@ void mysql_gateway::integrity()
     if (!column_found("peer", "xp"))    alter_table("peer", "xp INT DEFAULT 0");
     if (!column_found("peer", "wl_storage")) alter_table("peer", "wl_storage INT DEFAULT 0");
     if (!column_found("peer", "skin_color")) alter_table("peer", "skin_color INT UNSIGNED DEFAULT 2527912447");
+    if (!column_found("peer", "hair_color")) alter_table("peer", "hair_color INT UNSIGNED DEFAULT 4294967040");
+    if (!column_found("box_entry", "created")) alter_table("box_entry", "created BIGINT DEFAULT 0");
     if (!column_found("peer", "role")) alter_table("peer", "role TINYINT UNSIGNED DEFAULT 0");
 
     if (!column_found("world", "is_public")) alter_table("world", "is_public TINYINT DEFAULT 0");

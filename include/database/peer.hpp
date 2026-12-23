@@ -110,7 +110,7 @@ public:
     float game_version{0.0f};
 
     u_int skin_color{ 2527912447 };
-    u_int hair_color = bgra::GREEN | bgra::GREEN | bgra::RED | bgra::ALPHA; // @note value declines for specfic hair colors
+    u_int hair_color{ 0xffffff00 }; // @note 0xBBGGRR00, putih = warna asli item rambut
 
     int state{}; // @note using pstate::
 

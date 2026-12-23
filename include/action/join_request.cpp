@@ -93,7 +93,7 @@ void action::join_request(ENetEvent& event, const std::string &header, const std
         pPeer->netid = ++world.netid_counter;
 
         // @note spawn and position the local avatar before sending any other avatars.
-        on::Spawn(*event.peer, pPeer->netid, pPeer->user_id, pPeer->rest_pos, pPeer->display_growid, pPeer->country, pPeer->role, pPeer->role >= DEVELOPER, true);
+        on::Spawn(*event.peer, pPeer->netid, pPeer->user_id, pPeer->rest_pos, pPeer->display_growid, pPeer->country, pPeer->role, pPeer->role >= MODERATOR, true);
         send_varlist(event.peer, {
             "OnSetPos",
             CL_Vec2f{pPeer->rest_pos.x, pPeer->rest_pos.y}
@@ -106,9 +106,9 @@ void action::join_request(ENetEvent& event, const std::string &header, const std
             
             if (pOthers->user_id != pPeer->user_id)
             {
-                on::Spawn(*event.peer, pOthers->netid, pOthers->user_id, pOthers->pos, pOthers->display_growid, pOthers->country, pOthers->role, pOthers->role >= DEVELOPER, false);
+                on::Spawn(*event.peer, pOthers->netid, pOthers->user_id, pOthers->pos, pOthers->display_growid, pOthers->country, pOthers->role, pOthers->role >= MODERATOR, false);
                 on::SetClothing(*event.peer, *pOthers);
-                on::Spawn(*peer, pPeer->netid, pPeer->user_id, pPeer->rest_pos, pPeer->display_growid, pPeer->country, pPeer->role, pPeer->role >= DEVELOPER, false);
+                on::Spawn(*peer, pPeer->netid, pPeer->user_id, pPeer->rest_pos, pPeer->display_growid, pPeer->country, pPeer->role, pPeer->role >= MODERATOR, false);
                 on::SetClothing(*peer, *pPeer);
                 on::ConsoleMessage(peer, std::format("`5<{} entered, `w{}`` others here>``", pPeer->display_growid, world.visitors));
                 send_varlist(peer, {

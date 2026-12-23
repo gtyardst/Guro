@@ -6,7 +6,7 @@
 void find(ENetEvent& event, const std::string_view text)
 {
     ::peer *pPeer = static_cast<::peer*>(event.peer->data);
-    if (pPeer->role < DEVELOPER) return unknown_command(event);
+    if (pPeer->role == role::PLAYER) return unknown_command(event);
 
     send_varlist(event.peer, {
         "OnDialogRequest", 

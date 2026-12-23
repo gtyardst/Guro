@@ -4,6 +4,7 @@
 */
 #include "include/tools/whitelist.hpp"
 #include "include/tools/ban.hpp"
+#include "include/tools/boxes.hpp"
 #include "include/pch.hpp"
 #include "include/eventType/_eventType.hpp"
 
@@ -50,6 +51,7 @@ int main()
     db.load_login(); // @note ./mysql_login.txt
     db.mysql_connect();
     ban::load_ips();
+    boxes::load();
 
     decode_items_dat();
     parse_store();

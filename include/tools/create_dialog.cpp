@@ -22,6 +22,11 @@ create_dialog& create_dialog::add_label_with_ele_icon(std::string size, std::str
     _d.append(std::format("add_label_with_ele_icon|{}|{}|left|{}|{}|\n", size, label, icon, element));
     return *this;
 }
+create_dialog& create_dialog::add_label_with_icon_button(std::string size, std::string label, int icon, std::string btn_id)
+{
+    _d.append(std::format("add_label_with_icon_button|{}|{}|left|{}|{}|\n", size, label, icon, btn_id));
+    return *this;
+}
 create_dialog& create_dialog::add_textbox(std::string label)
 {
     _d.append(std::format("add_textbox|{}|left|\n", label));

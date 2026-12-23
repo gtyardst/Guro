@@ -1,6 +1,7 @@
 #include "pch.hpp"
 
 #include "tools/display_name.hpp"
+#include "tools/boxes.hpp"
 
 #include "onVariant/NameChanged.hpp"
 #include "onVariant/SetClothing.hpp"
@@ -162,6 +163,22 @@ void tile_change(ENetEvent& event, ::gamePacket gamePacket)
                 return; // @note avoid hitting the block
             }
 
+        if (gamePacket.id != 18 && gamePacket.id != 32)
+        {
+            const ::item &target = id_to_item(block.fg);
+            if (item.raw_name.find("Paint Bucket") != std::string::npos)
+            {
+                if (block.fg == 0 && block.bg == 0) throw std::runtime_error("There's nothing to paint there.");
+                if (pPeer->role == PLAYER && (target.type == type::STRONG || target.type == type::MAIN_DOOR || target.type == type::LOCK))
+                    throw std::runtime_error("You can't paint that!");
+            }
+            else if (block.fg != 0 && target.type == type::DONATION_BOX)
+            {
+                boxes::offer(event, *world, gamePacket.punch, item.id); // @note siapa pun boleh menyumbang
+                return;
+            }
+        }
+
         if (gamePacket.id == 18) // @note punching/breaking a block
         {
             if (item.type == type::LOCK)
@@ -188,7 +205,7 @@ void tile_change(ENetEvent& event, ::gamePacket gamePacket)
         }
         else if (gamePacket.id == 32) // @note wrenching a block
         {
-            if (item.type != type::LOCK && !world->can_place(pPeer->user_id, gamePacket.punch, pPeer->role))
+            if (item.type != type::LOCK && !boxes::is_box(item.type) && !world->can_place(pPeer->user_id, gamePacket.punch, pPeer->role))
             {
                 play_positioned(event, "audio/cant_place_tile.wav");
                 return;
@@ -288,6 +305,12 @@ void tile_change(ENetEvent& event, ::gamePacket gamePacket)
                 if (pPeer->role == PLAYER) throw std::runtime_error("(stand over and punch to use)");
                 break; // @note moderator & developer bisa break bedrock
                 case type::LOCK:
+                    break;
+                case type::MAILBOX:
+                case type::BULLETIN:
+                case type::DONATION_BOX:
+                    if (!boxes::empty(world->name, cord(gamePacket.punch.x_int(), gamePacket.punch.y_int())))
+                        throw std::runtime_error("Empty it first!");
                     break;
                 case type::PROVIDER:
                 {
@@ -560,7 +583,8 @@ else
             }
 
             if (item.raw_name.find("Paint Bucket - ") != std::string::npos && pPeer->clothing[clothing::HAND] != 3494) throw std::runtime_error("you need a Paintbrush to apply paint!");
-            if (item.raw_name.find("Hair Dye") != std::string::npos)
+            const bool hair_dye = item.raw_name.find("Hair Dye") != std::string::npos;
+            if (hair_dye)
             {
                 if (gamePacket.punch != pPeer->pos.by_32(true)) throw std::runtime_error("Don't spill your dye!");
                 else if (world->blocks[cord(pPeer->pos.by_32(true).x, pPeer->pos.by_32(true).y)].fg != 230/*Bathtub*/) throw std::runtime_error("You'll make a huge mess if you do that outside the Bathtub!");
@@ -568,10 +592,24 @@ else
                 on::Action(event, "shower");
                 // audio/shower.wav
                 send_varlist(event.peer, { "OnTalkBubble", pPeer->netid, "You dyed your hair!", 0u, 1u });
+
+                /* campur: setengah warna sekarang + setengah warna dye */
+                int blue  = (pPeer->hair_color >> 24) & 0xff;
+                int green = (pPeer->hair_color >> 16) & 0xff;
+                int red   = (pPeer->hair_color >> 8)  & 0xff;
+                const bool is_red = item.raw_name.starts_with("Red"), is_green = item.raw_name.starts_with("Green"), is_blue = item.raw_name.starts_with("Blue");
+                red   = (red   + (is_red   ? 255 : 0)) / 2;
+                green = (green + (is_green ? 255 : 0)) / 2;
+                blue  = (blue  + (is_blue  ? 255 : 0)) / 2;
+                red = std::max(red, 8), green = std::max(green, 8), blue = std::max(blue, 8); // @note 0 dianggap "belum diset"
+
+                pPeer->hair_color = (static_cast<u_int>(blue) << 24) | (static_cast<u_int>(green) << 16) | (static_cast<u_int>(red) << 8);
+                pPeer->dirty = true;
+                on::SetClothing(event.peer);
             }
             float color{}; // @note the color of the particle effect.
             float particle{};
-            switch (item.id)
+            switch (hair_dye ? 0 : item.id)
             {
                 case 1404: // @note Door Mover
                 {
@@ -718,10 +756,9 @@ else
                 {
                     block.state[3] &= ~S_VANISH;
                     color = bgra::BLUE | bgra::GREEN | bgra::RED, particle = 0xa8; // @todo get exact color. I just guessed T-T
+                    break;
                 }
-                case 3822: break; // Red Hair Dye
-                case 3824: break; // Green Hair Dye
-                case 3826: break; // Blue Hair Dye
+                case 0: break; // @note hair dye (warna sudah diterapkan di atas)
                 default: return; // @note prevent taking the consumeable if nothing happended
             }
             if (particle > 0.0f)
@@ -828,6 +865,13 @@ else
                             item.raw_name, item.id, to_char((block.state[2] & S_PUBLIC)), gamePacket.punch.x, gamePacket.punch.y
                         )
                     });
+                    break;
+                }
+                case type::MAILBOX:
+                case type::BULLETIN:
+                case type::DONATION_BOX:
+                {
+                    boxes::open(event, *world, gamePacket.punch, item);
                     break;
                 }
                 case type::DISPLAY_BLOCK:

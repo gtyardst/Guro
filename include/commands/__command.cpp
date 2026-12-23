@@ -25,10 +25,31 @@
 
 #include "__command.hpp"
 
+#include <set>
+
 /* if you plan to use this outside of this file, please include in __command.hpp (^-^) - and just make it a void. */
 void help_return(ENetEvent& event, const std::string_view text)
 {
-    send_gameMessage(event.peer, {.message = "action|log\nmsg|>> Commands: /msg /friend /ignore /unignore /sb /time /who /me /find /warp /punch /skin /news /weather /ghost /check /banip /unbanip /banall /ageworld /wave /dance /love /sleep /facepalm /fp /smh /yes /no /omg /idk /shrug /furious /rolleyes /foldarms /stubborn /fold /dab /sassy /dance2 /march /grumpy /shy"});
+    ::peer *pPeer = static_cast<::peer*>(event.peer->data);
+    const std::set<std::string_view> staff_only{ "/1hit", "/banip", "/check", "/find", "/resetworld", "/unbanip" };
+
+    std::set<std::string_view> normal{}, staff{}; // @note std::set = otomatis urut A-Z
+    for (const auto &[name, fn] : cmd_pool)
+    {
+        if (name == "/setrole") { if (pPeer->role == role::DEVELOPER) staff.emplace(name); }
+        else if (staff_only.contains(name)) { if (pPeer->role != role::PLAYER) staff.emplace(name); }
+        else normal.emplace(name);
+    }
+
+    auto line = [](const std::set<std::string_view> &names)
+    {
+        std::string out{};
+        for (std::string_view name : names) out.append(name).append(" ");
+        return out;
+    };
+    send_gameMessage(event.peer, {.message = std::format("action|log\nmsg|>> Commands: {}", line(normal))});
+    if (!staff.empty())
+        send_gameMessage(event.peer, {.message = std::format("action|log\nmsg|>> `#Staff Commands:`` {}", line(staff))});
 }
 
 const std::unordered_map<std::string_view, void(*)(ENetEvent&, std::string_view)> cmd_pool

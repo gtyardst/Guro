@@ -3,6 +3,7 @@
 #include "action/quit_to_exit.hpp"
 #include "action/join_request.hpp"
 #include "database/world.hpp"
+#include "tools/boxes.hpp"
 
 #include "resetworld.hpp"
 
@@ -41,6 +42,7 @@ void resetworld(ENetEvent& event, const std::string_view text)
     world->signs.clear();
     world->trees.clear();
     generate_world(*world);
+    boxes::clear_world(name);
     world->save();
 
     /* kirim ulang peta: semua orang keluar lalu masuk lagi (bukan 6000 update blok) */

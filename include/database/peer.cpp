@@ -100,6 +100,8 @@ void peer::mysql_select_all(bool by_user_id)
     const u_int saved_skin = this->mysql_select<unsigned>("skin_color", "", by_user_id);
     if (saved_skin != 0u) this->skin_color = saved_skin;
     this->role = (u_char)this->mysql_select<signed>("role", "", by_user_id);
+    const u_int saved_hair = this->mysql_select<unsigned>("hair_color", "", by_user_id);
+    if (saved_hair != 0u && saved_hair != 0x00ffffffu) this->hair_color = saved_hair & 0xffffff00u; // @note 0x00ffffff = default lama (kuning)
     auto inventory   = this->mysql_select<::blob>("inventory", "", by_user_id);
 
     this->slots.clear();
@@ -150,12 +152,12 @@ void peer::mysql_update_all()
 {
     if (this->growid.empty()) return;
 
-    ::hStmt hStmt{ "UPDATE peer SET inventory = ?, gems = ?, level = ?, xp = ?, wl_storage = ?, skin_color = ?, role = ? WHERE growid = ?" };
+    ::hStmt hStmt{ "UPDATE peer SET inventory = ?, gems = ?, level = ?, xp = ?, wl_storage = ?, skin_color = ?, role = ?, hair_color = ? WHERE growid = ?" };
     const ::blob inventory = this->serialize_inventory();
     const int level_value = this->level[0], xp_value = this->level[1];
     const int role_value = this->role;
 
-    MYSQL_BIND params[8] = {
+    MYSQL_BIND params[9] = {
         make_bind_in(inventory),
         make_bind_in(this->gems),
         make_bind_in(level_value),
@@ -163,6 +165,7 @@ void peer::mysql_update_all()
         make_bind_in(this->wl_storage),
         make_bind_in(this->skin_color),
         make_bind_in(role_value),
+        make_bind_in(this->hair_color),
         make_bind_in(this->growid)
     };
     hStmt.bind_param(params);
