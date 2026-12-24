@@ -2,6 +2,8 @@
 
 #include "tools/display_name.hpp"
 #include "tools/boxes.hpp"
+#include "tools/provider.hpp"
+#include "tools/machines.hpp"
 
 #include "onVariant/NameChanged.hpp"
 #include "onVariant/SetClothing.hpp"
@@ -22,9 +24,67 @@
 #include "tile_change.hpp"
 
 #include <algorithm>
+#include <chrono>
 
 namespace
 {
+    /* retak hilang di client setelah hit_reset detik, server harus ikut mengulang dari 0 */
+    void reset_old_hits(::block &block, const ::item &item)
+    {
+        using namespace std::chrono;
+        const long long now = duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
+        const int seconds = item.hit_reset > 0 ? item.hit_reset : 8;
+        if (now - block.last_hit >= seconds * 1000LL) block.hits[0] = block.hits[1] = 0;
+        block.last_hit = now;
+    }
+
+    /* warna cat per bucket. -1 = bukan bucket yang dikenal */
+    int paint_color(int item_id)
+    {
+        switch (item_id)
+        {
+            case 3478: return S_RED;
+            case 3480: return S_YELLOW;
+            case 3482: return S_GREEN;
+            case 3484: return S_AQUA;
+            case 3486: return S_BLUE;
+            case 3488: return S_PURPLE;
+            case 3490: return S_CHARCOAL;
+            case 3492: return 0; // @note vanish
+        }
+        return -1;
+    }
+
+    /* jumlah gem per blok menurut rarity. RandomRange(a, b) tidak termasuk b */
+    int gem_reward(int rarity)
+    {
+        if (rarity <= 0 || rarity >= 999) return 0;
+        const auto [max, chance] =
+            (rarity <= 10) ? std::pair{1, 10}  :
+            (rarity <= 25) ? std::pair{3, 70}  :
+            (rarity <= 40) ? std::pair{6, 69}  :
+            (rarity <= 50) ? std::pair{11, 59} :
+            (rarity <= 65) ? std::pair{15, 58} :
+            (rarity <= 80) ? std::pair{20, 57} : std::pair{25, 60};
+        if (RandomRange(0, 100) >= chance) return 0;
+        return RandomRange(1, max + 1);
+    }
+
+    void drop_gems(ENetEvent &event, int gems, const ::pos &pos, ::world &world)
+    {
+        for (short i : {100, 50, 10, 5, 1}/* gem type */)
+            for (; gems >= i; gems -= i)
+                add_drop(event, {112, i}, pos, world);
+    }
+
+    /* buang data milik blok yang sudah hilang, supaya tidak dipakai blok baru di tempat yang sama */
+    void forget_tile(::world &world, const ::pos &pos)
+    {
+        std::erase_if(world.trees, [&pos](const ::tree &t) { return t.pos == pos; });
+        std::erase_if(world.doors, [&pos](const ::door &d) { return d.pos == pos; });
+        std::erase_if(world.signs, [&pos](const ::sign &s) { return s.pos == pos; });
+        std::erase_if(world.random_blocks, [&pos](const ::random_block &r) { return r.pos == pos; });
+    }
 
     std::string build_lock_edit_dialog(const ::world &world, const ::pos &pos, const ::block &block, const ::item &item)
     {
@@ -153,6 +213,24 @@ void tile_change(ENetEvent& event, ::gamePacket gamePacket)
 
         ::block &block = world->blocks[cord(tx, ty)];
 
+        /* remote magplant: pasang item dari dalam mesin, bukan dari backpack */
+        int from_machine = -1;
+        if (gamePacket.id != 32 && gamePacket.id != 18 && machines::is_remote(id_to_item(gamePacket.id)))
+        {
+            if (pPeer->remote_world != world->name || pPeer->remote_tile < 0)
+                throw std::runtime_error("Wrench a MAGPLANT here and get its remote first.");
+            const ::pos machine_pos{ pPeer->remote_tile % 100, pPeer->remote_tile / 100 };
+            if (!world->can_place(pPeer->user_id, machine_pos, pPeer->role))
+                throw std::runtime_error("You don't have access to that MAGPLANT.");
+            const int stored = machines::remote_item(*world, pPeer->remote_tile);
+            if (stored == 0) throw std::runtime_error("The MAGPLANT is empty.");
+            const ::item &content = id_to_item(stored);
+            if (content.type == type::LOCK || content.type == type::CONSUMEABLE || content.cloth_type != clothing::NONE)
+                throw std::runtime_error("That can't be placed with a remote.");
+            from_machine = pPeer->remote_tile;
+            gamePacket.id = stored;
+        }
+
         const ::item &item = id_to_item((gamePacket.id != 32 && gamePacket.id != 18) ? gamePacket.id : (block.fg != 0) ? block.fg : block.bg);
         if (item.id == 0) return;
 
@@ -169,8 +247,10 @@ void tile_change(ENetEvent& event, ::gamePacket gamePacket)
             if (item.raw_name.find("Paint Bucket") != std::string::npos)
             {
                 if (block.fg == 0 && block.bg == 0) throw std::runtime_error("There's nothing to paint there.");
-                if (pPeer->role == PLAYER && (target.type == type::STRONG || target.type == type::MAIN_DOOR || target.type == type::LOCK))
+                if (target.type == type::STRONG || target.type == type::MAIN_DOOR || target.type == type::LOCK)
                     throw std::runtime_error("You can't paint that!");
+                if (const int color = paint_color(item.id); color >= 0 && (block.state[3] & S_VANISH) == color)
+                    throw std::runtime_error(color == 0 ? "There's no paint to remove." : "That's already painted that color!");
             }
             else if (block.fg != 0 && target.type == type::DONATION_BOX)
             {
@@ -208,6 +288,11 @@ void tile_change(ENetEvent& event, ::gamePacket gamePacket)
             if (item.type != type::LOCK && !boxes::is_box(item.type) && !world->can_place(pPeer->user_id, gamePacket.punch, pPeer->role))
             {
                 play_positioned(event, "audio/cant_place_tile.wav");
+                return;
+            }
+            if (machines::is_sucker(item) || machines::is_growscan(item))
+            {
+                machines::open(event, *world, gamePacket.punch, item);
                 return;
             }
         }
@@ -267,6 +352,9 @@ void tile_change(ENetEvent& event, ::gamePacket gamePacket)
                 punch = false;
             }
             u_char apply_damage_value{}; // @note used to change a tile value without using send_tile_update() 
+            if (block.fg != 0 && machines::is_sucker(item) && !machines::empty(world->name, cord(tx, ty)))
+                throw std::runtime_error("Empty it first!");
+            reset_old_hits(block, item);
 
             if (pPeer->clothing[clothing::HAND] == 2952/*Digger's Spade*/)
             {
@@ -314,57 +402,47 @@ void tile_change(ENetEvent& event, ::gamePacket gamePacket)
                     break;
                 case type::PROVIDER:
                 {
-                    //if (ticks() - block.tick >= item.tick)
-                    //{
-                        switch (item.id)
-                        {
-                            case 1008: // @note ATM
-                            {
-                                u_char gems = RandomRange(1, 100); // @note source: https://growtopia.fandom.com/wiki/ATM_Machine
-                                for (short i : {100, 50, 10, 5, 1}/* gem type */)
-                                    for (; gems >= i; gems -= i/* downgrade type */)
-                                        add_drop(event, {112, i}, gamePacket.punch.by_32(), *world);
-                                        
-                                break;
-                            }
-                            case 872:/*chicken*/ case 866:/*cow*/ case 1632:/*coffee maker*/ case 3888:/*sheep*/
-                            {
-                                add_drop(event, ::slot(item.id+2, RandomRange(1, 2)), gamePacket.punch.by_32(), *world);
-                                break;
-                            }
-                            case 5116:/*tea set*/
-                            {
-                                add_drop(event, ::slot(item.id-2, RandomRange(1, 2)), gamePacket.punch.by_32(), *world);
-                                break;
-                            }
-                            case 2798:/*well*/
-                            {
-                                add_drop(event, ::slot(822/*water bucket*/, RandomRange(1, 2)), gamePacket.punch.by_32(), *world);
-                                break;
-                            }
-                            case 928:/*science station*/ // @note source: https://growtopia.fandom.com/wiki/Science_Station
-                            {
-                                short chemcial = 
-                                    (!RandomRange(0, 16)) ? chemcial = 918/*P*/ : 
-                                    (!RandomRange(0, 8))  ? chemcial = 920/*B*/ : 
-                                    (!RandomRange(0, 6))  ? chemcial = 924/*Y*/ : 
-                                    (!RandomRange(0, 4))  ? chemcial = 916/*R*/ : chemcial = 914/*G*/;
-                                add_drop(event, {chemcial, 1}, gamePacket.punch.by_32(), *world);
-                                break;
-                            }
-                        }
-                        //block.tick = ticks();
-                        send_tile_update(event, std::move(gamePacket), block, *world); // @note update countdown on provider.
+                    const int tile = cord(gamePacket.punch.x_int(), gamePacket.punch.y_int());
+                    if (!provider::ready(world->name, tile, item.tick)) break; // @note belum siap: pukulan merusak blok
 
-                        pPeer->add_xp(event, 1);
-                        return;
-                    //}
-                    break;
+                    bool harvested = true;
+                    switch (item.id)
+                    {
+                        case 1008: // @note ATM, hasil 2x
+                            drop_gems(event, RandomRange(1, 100) * 2, gamePacket.punch.by_32(), *world);
+                            break;
+                        case 872:/*chicken*/ case 866:/*cow*/ case 1632:/*coffee maker*/ case 3888:/*sheep*/
+                            add_drop(event, ::slot(item.id+2, RandomRange(1, 2)), gamePacket.punch.by_32(), *world);
+                            break;
+                        case 5116:/*tea set*/
+                            add_drop(event, ::slot(item.id-2, RandomRange(1, 2)), gamePacket.punch.by_32(), *world);
+                            break;
+                        case 2798:/*well*/
+                            add_drop(event, ::slot(822/*water bucket*/, RandomRange(1, 2)), gamePacket.punch.by_32(), *world);
+                            break;
+                        case 928:/*science station*/ // @note source: https://growtopia.fandom.com/wiki/Science_Station
+                        {
+                            const short chemical =
+                                (!RandomRange(0, 16)) ? 918/*P*/ :
+                                (!RandomRange(0, 8))  ? 920/*B*/ :
+                                (!RandomRange(0, 6))  ? 924/*Y*/ :
+                                (!RandomRange(0, 4))  ? 916/*R*/ : 914/*G*/;
+                            add_drop(event, {chemical, 1}, gamePacket.punch.by_32(), *world);
+                            break;
+                        }
+                        default: harvested = false;
+                    }
+                    if (!harvested) break;
+
+                    provider::restart(world->name, tile);
+                    send_tile_update(event, std::move(gamePacket), block, *world); // @note update countdown on provider.
+                    pPeer->add_xp(event, 1);
+                    return;
                 }
                 case type::SEED:
                 {
                     auto tree = std::ranges::find(world->trees, gamePacket.punch, &::tree::pos);
-                    if (ticks() - tree->tick >= item.tick) // @todo limit this check.
+                    if (tree != world->trees.end() && ticks() - tree->tick >= static_cast<u_int>(item.tick)) // @todo limit this check.
                     {
                         block.hits[0] = 99;
                         add_drop(event, ::slot(item.id - 1, RandomRange(1, tree->fruit*3)), gamePacket.punch.by_32(), *world); // @note fruit (from tree)
@@ -435,6 +513,14 @@ else
             else if (block.hits[1] >= item.hits) block.bg = 0, block.hits[1] = 0;
             else return;
             world->dirty = true;
+            if (block.fg == 0 && item.type != type::BACKGROUND)
+            {
+                const int tile = cord(gamePacket.punch.x_int(), gamePacket.punch.y_int());
+                forget_tile(*world, gamePacket.punch);
+                provider::erase(world->name, tile);
+                boxes::forget(world->name, tile);
+                machines::erase(world->name, tile);
+            }
             
             /* @todo update these changes with tile_update() */
             block.state[0] = 0;
@@ -527,32 +613,21 @@ else
                 int uid = add_object(event, ::slot(item.id, 1), gamePacket.pos, *world);
                 item_activate_object(event, ::gamePacket{.id = uid, .punch = gamePacket.punch});
             }
-            else if (u_char(item.property) & 04) { } // @note "This item never drops any seeds."; should it drop a block?
+            else if (u_char(item.property) & 04) // @note "This item never drops any seeds.": gem tetap jatuh
+            {
+                if (item.type != type::SEED) drop_gems(event, gem_reward(item.rarity), gamePacket.punch.by_32(), *world);
+                pPeer->add_xp(event, std::trunc(1.0f + item.rarity / 5.0f));
+            }
             else // @note normal break (drop gem, seed, block & give XP)
             {
                 if (item.type != type::SEED)
-                { /* gem drop */
-                    /* if greater than 1, assume it's a farmable.*/
-                    u_char rarity_to_gem =
-                        (item.rarity >= 87) ? 22 : 
-                        (item.rarity >= 68) ? 18 : 
-                        (item.rarity >= 53) ? 14 : 
-                        (item.rarity >= 41) ? 11 : 
-                        (item.rarity >= 36) ? 10 :
-                        (item.rarity >= 32) ? 9 :
-                        (item.rarity >= 24) ? 5 : 1;
+                {
+                    drop_gems(event, gem_reward(item.rarity), gamePacket.punch.by_32(), *world);
 
-                    if (!RandomRange(0, (rarity_to_gem > 1) ? 1 : 4)) // @note double chances if farmable.
-                    {
-                        /* @todo merge gems more effectively */
-                        u_char gems = RandomRange(1, rarity_to_gem);
-                        for (short i : {10, 5, 1}/* gem type */)
-                            for (; gems >= i; gems -= i/* downgrade type */)
-                                add_drop(event, {112, i}, gamePacket.punch.by_32(), *world);
-                    }
-                    if (!RandomRange(0, (rarity_to_gem > 1) ? 2 : 4)) add_drop(event, ::slot(item.id + 1, 1), gamePacket.punch.by_32(), *world); 
-                    else if (!RandomRange(0, (rarity_to_gem > 1) ? 4 : 8)) add_drop(event, ::slot(item.id, 1), gamePacket.punch.by_32(), *world);
-                } /* ~gem drop */
+                    const bool farmable = item.rarity >= 24;
+                    if (!RandomRange(0, farmable ? 2 : 4)) add_drop(event, ::slot(item.id + 1, 1), gamePacket.punch.by_32(), *world);
+                    else if (!RandomRange(0, farmable ? 4 : 8)) add_drop(event, ::slot(item.id, 1), gamePacket.punch.by_32(), *world);
+                }
 
                 pPeer->add_xp(event, std::trunc(1.0f + item.rarity / 5.0f));
             }
@@ -583,27 +658,35 @@ else
             }
 
             if (item.raw_name.find("Paint Bucket - ") != std::string::npos && pPeer->clothing[clothing::HAND] != 3494) throw std::runtime_error("you need a Paintbrush to apply paint!");
-            const bool hair_dye = item.raw_name.find("Hair Dye") != std::string::npos;
+            const bool shampoo = item.raw_name.find("Shampoo") != std::string::npos;
+            const bool hair_dye = shampoo || item.raw_name.find("Hair Dye") != std::string::npos;
             if (hair_dye)
             {
                 if (gamePacket.punch != pPeer->pos.by_32(true)) throw std::runtime_error("Don't spill your dye!");
-                else if (world->blocks[cord(pPeer->pos.by_32(true).x, pPeer->pos.by_32(true).y)].fg != 230/*Bathtub*/) throw std::runtime_error("You'll make a huge mess if you do that outside the Bathtub!");
+                else if (world->blocks[cord(pPeer->pos.by_32(true).x_int(), pPeer->pos.by_32(true).y_int())].fg != 230/*Bathtub*/) throw std::runtime_error("You'll make a huge mess if you do that outside the Bathtub!");
+                if (!shampoo && pPeer->clothing[clothing::HAIR] == 0 && pPeer->clothing[clothing::HEAD] == 0) throw std::runtime_error("Put some hair on first!");
+
+                constexpr u_int WHITE = 0xffffffff; // @note warna asli item rambut
+                u_int next = WHITE;
+                if (!shampoo)
+                {
+                    const int want_red   = item.raw_name.starts_with("Red")   ? 255 : 8; // @note 8, bukan 0: 0 dianggap "belum diset"
+                    const int want_green = item.raw_name.starts_with("Green") ? 255 : 8;
+                    const int want_blue  = item.raw_name.starts_with("Blue")  ? 255 : 8;
+                    int blue  = (pPeer->hair_color >> 24) & 0xff;
+                    int green = (pPeer->hair_color >> 16) & 0xff;
+                    int red   = (pPeer->hair_color >> 8)  & 0xff;
+                    if (pPeer->hair_color == WHITE) red = want_red, green = want_green, blue = want_blue; // @note dye pertama: warna penuh
+                    else red = (red + want_red) / 2, green = (green + want_green) / 2, blue = (blue + want_blue) / 2; // @note campur
+                    next = (static_cast<u_int>(blue) << 24) | (static_cast<u_int>(green) << 16) | (static_cast<u_int>(red) << 8) | bgra::ALPHA;
+                }
+                if (next == pPeer->hair_color) throw std::runtime_error(shampoo ? "Your hair is already clean." : "Your hair is already that color!");
 
                 on::Action(event, "shower");
                 // audio/shower.wav
-                send_varlist(event.peer, { "OnTalkBubble", pPeer->netid, "You dyed your hair!", 0u, 1u });
+                send_varlist(event.peer, { "OnTalkBubble", pPeer->netid, shampoo ? "Your hair color is back to normal!" : "You dyed your hair!", 0u, 1u });
 
-                /* campur: setengah warna sekarang + setengah warna dye */
-                int blue  = (pPeer->hair_color >> 24) & 0xff;
-                int green = (pPeer->hair_color >> 16) & 0xff;
-                int red   = (pPeer->hair_color >> 8)  & 0xff;
-                const bool is_red = item.raw_name.starts_with("Red"), is_green = item.raw_name.starts_with("Green"), is_blue = item.raw_name.starts_with("Blue");
-                red   = (red   + (is_red   ? 255 : 0)) / 2;
-                green = (green + (is_green ? 255 : 0)) / 2;
-                blue  = (blue  + (is_blue  ? 255 : 0)) / 2;
-                red = std::max(red, 8), green = std::max(green, 8), blue = std::max(blue, 8); // @note 0 dianggap "belum diset"
-
-                pPeer->hair_color = (static_cast<u_int>(blue) << 24) | (static_cast<u_int>(green) << 16) | (static_cast<u_int>(red) << 8);
+                pPeer->hair_color = next;
                 pPeer->dirty = true;
                 on::SetClothing(event.peer);
             }
@@ -712,43 +795,43 @@ else
                 }
                 case 3478: // @note Paint Bucket - Red
                 {
-                    block.state[3] |= S_RED;
+                    block.state[3] = (block.state[3] & ~S_VANISH) | S_RED; // @note warna diganti, bukan ditumpuk
                     color = bgra::RED, particle = 0xa8; 
                     break;
                 }
                 case 3480: // @note Paint Bucket - Yellow
                 {
-                    block.state[3] |= S_YELLOW;
+                    block.state[3] = (block.state[3] & ~S_VANISH) | S_YELLOW; // @note warna diganti, bukan ditumpuk
                     color = bgra::GREEN | bgra::RED, particle = 0xa8;
                     break;
                 }
                 case 3482: // @note Paint Bucket - Green
                 {
-                    block.state[3] |= S_GREEN;
+                    block.state[3] = (block.state[3] & ~S_VANISH) | S_GREEN; // @note warna diganti, bukan ditumpuk
                     color = bgra::GREEN, particle = 0xa8;
                     break;
                 }
                 case 3484: // @note Paint Bucket - Aqua
                 {
-                    block.state[3] |= S_AQUA;
+                    block.state[3] = (block.state[3] & ~S_VANISH) | S_AQUA; // @note warna diganti, bukan ditumpuk
                     color = bgra::BLUE | bgra::GREEN, particle = 0xa8;
                     break;
                 }
                 case 3486: // @note Paint Bucket - Blue
                 {
-                    block.state[3] |= S_BLUE;
+                    block.state[3] = (block.state[3] & ~S_VANISH) | S_BLUE; // @note warna diganti, bukan ditumpuk
                     color = bgra::BLUE, particle = 0xa8;
                     break;
                 }
                 case 3488: // @note Paint Bucket - Purple
                 {
-                    block.state[3] |= S_PURPLE;
+                    block.state[3] = (block.state[3] & ~S_VANISH) | S_PURPLE; // @note warna diganti, bukan ditumpuk
                     color = bgra::BLUE | bgra::RED, particle = 0xa8; // @note blue + red
                     break;
                 }
                 case 3490: // @note Paint Bucket - Charcoal
                 {
-                    block.state[3] |= S_CHARCOAL;
+                    block.state[3] = (block.state[3] & ~S_VANISH) | S_CHARCOAL; // @note warna diganti, bukan ditumpuk
                     color = bgra::BLUE | bgra::GREEN | bgra::RED | bgra::ALPHA, particle = 0xa8; // @note max will provide a pure black color. idk if growtopia is the same.
                     break;
                 }
@@ -929,7 +1012,7 @@ else
                                         splice0.raw_name, splice1.raw_name, item.raw_name.substr(0, item.raw_name.length()-5/* seed*/)), // @todo this is hardcoded
                                     0u, 1u
                                 });
-                                tree->tick = ticks();
+                                if (tree != world->trees.end()) tree->tick = ticks() - item.tick / 2; // @note tumbuh 2x lebih cepat
                                 block.state[2] = S_SPLICED; // @todo handle for multiple flags
 
                                 block.fg = item.id;
@@ -943,7 +1026,8 @@ else
                 }
                 if (update_tile)
                 {
-                    modify_item_inventory(event, ::slot(gamePacket.id, -1));
+                    if (from_machine >= 0) machines::take_one(event, *world, from_machine);
+                    else modify_item_inventory(event, ::slot(gamePacket.id, -1));
                     send_tile_update(event, std::move(gamePacket), block, *world);
                     return;
                 }
@@ -1086,7 +1170,8 @@ else
                 }
                 case type::SEED:
                 {
-                    world->trees.emplace_back(ticks(), RandomRange(1, 3), gamePacket.punch);
+                    std::erase_if(world->trees, [&gamePacket](const ::tree &t) { return t.pos == gamePacket.punch; });
+                    world->trees.emplace_back(ticks() - id_to_item(gamePacket.id).tick / 2, RandomRange(1, 3), gamePacket.punch); // @note tumbuh 2x lebih cepat
                     block.state[2] = 0x11; // @todo
                     tile_update = true;
                     break;
@@ -1099,7 +1184,8 @@ else
                 }
                 case type::PROVIDER:
                 {
-                    //block.tick = ticks();
+                    provider::restart(world->name, cord(gamePacket.punch.x_int(), gamePacket.punch.y_int()));
+                    tile_update = true;
                     break;
                 }
             }
@@ -1107,7 +1193,9 @@ else
             (item.type == type::BACKGROUND) ? block.bg = gamePacket.id : block.fg = gamePacket.id;
             world->mark_block_locked(gamePacket.punch, block);
             world->dirty = true;
-            modify_item_inventory(event, ::slot(item.id, -1));
+            if (machines::is_sucker(item) || machines::is_growscan(item)) tile_update = true;
+            if (from_machine >= 0) machines::take_one(event, *world, from_machine);
+            else modify_item_inventory(event, ::slot(item.id, -1));
         }
         gamePacket.netid = pPeer->netid; // @todo sometimes rgt has this as 0
         send_gamePacket(*event.peer, gamePacket); // finished.

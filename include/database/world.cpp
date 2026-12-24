@@ -3,6 +3,9 @@
 #include "tools/time.hpp"
 #include "onVariant/ConsoleMessage.hpp"
 
+#include "tools/provider.hpp"
+#include "tools/machines.hpp"
+
 #include "world.hpp"
 
 #include <algorithm>
@@ -162,6 +165,8 @@ namespace
 
 char get_type(const ::item &item)
 {
+    if (machines::is_sucker(item)) return '\x3e';
+    if (machines::is_growscan(item)) return '\x42';
     switch (item.type)
     {
         case type::MAIN_DOOR: case type::DOOR: case type::PORTAL: return '\x01';
@@ -172,6 +177,10 @@ char get_type(const ::item &item)
         case type::PROVIDER: return '\x09';
         case type::DISPLAY_BLOCK: return '\x17';
         case type::VENDING_MACHINE: return '\x18';
+        case type::MAILBOX: return '\x06';
+        case type::BULLETIN: return '\x07';
+        case type::DONATION_BOX: return '\x0c';
+        case type::MANNEQUIN: return '\x0e';
     }
     return '\x00';
 }
@@ -797,6 +806,64 @@ void world::refresh_tile_lock_map()
     }
 }
 
+namespace
+{
+    /* data tambahan per tile. client crash kalau jenis ini dikirim tanpa isinya */
+    void append_extra(const ::world &world, const ::pos &pos, const ::block &block, ::blob &blob)
+    {
+        const ::item &item = id_to_item(block.fg);
+        const auto text = [&blob]() { blob.i16(0); };
+        if (machines::is_sucker(item)) return machines::write_extra(item, world.name, cord(pos.x_int(), pos.y_int()), blob);
+        if (machines::is_growscan(item)) return blob.u8(0);
+        switch (item.type)
+        {
+            case type::MAIN_DOOR: case type::DOOR: case type::PORTAL:
+            {
+                auto door = std::ranges::find(world.doors, pos, &::door::pos);
+                if (door != world.doors.end()) blob.push_back(door->to_blob());
+                else { text(); blob.u8(0); }
+                break;
+            }
+            case type::SIGN:
+            {
+                auto sign = std::ranges::find(world.signs, pos, &::sign::pos);
+                if (sign != world.signs.end()) blob.push_back(sign->to_blob());
+                else { text(); blob.u32(0xffffffff); }
+                break;
+            }
+            case type::SEED:
+            {
+                auto tree = std::ranges::find(world.trees, pos, &::tree::pos);
+                if (tree != world.trees.end()) blob.push_back(tree->to_blob(true));
+                else { blob.i32(0); blob.u8(1); }
+                break;
+            }
+            case type::RANDOM:
+            {
+                auto random = std::ranges::find(world.random_blocks, pos, &::random_block::pos);
+                blob.u8(random != world.random_blocks.end() ? random->value : 0);
+                break;
+            }
+            case type::PROVIDER:
+                blob.u32(provider::time_passed(world.name, cord(pos.x_int(), pos.y_int()), item.tick));
+                break;
+            case type::MAILBOX: case type::BULLETIN: case type::DONATION_BOX:
+                text(); text(); text(); blob.u8(0);
+                break;
+            case type::DISPLAY_BLOCK:
+                blob.u32(0);
+                break;
+            case type::VENDING_MACHINE:
+                blob.u32(0); blob.i32(0);
+                break;
+            case type::MANNEQUIN:
+                text(); blob.u8(0); blob.u32(0);
+                for (int i = 0; i < 9; ++i) blob.i16(0);
+                break;
+        }
+    }
+}
+
 ::blob world::serialize()
 {
     blob blob;
@@ -826,25 +893,9 @@ void world::refresh_tile_lock_map()
             blob.u8(type);
 
             const ::pos block_pos{i % x, i / x};
-            if (type == '\x01'/*doors, portal*/)
-            {
-                if (block.fg == 6/*Main Door*/) this->spawn = block_pos.by_32(false);
+            if (block.fg == 6/*Main Door*/) this->spawn = block_pos.by_32(false);
 
-                auto door = std::ranges::find(this->doors, block_pos, &::door::pos);
-                if (door != this->doors.end())
-                {
-                    blob.push_back(door->to_blob());
-                }
-            }
-            else if (type == '\x02'/*sign*/)
-            {
-                auto sign = std::ranges::find(this->signs, block_pos, &::sign::pos);
-                if (sign != this->signs.end())
-                {
-                    blob.push_back(sign->to_blob());
-                }
-            }
-            else if (type == '\x03'/*lock*/)
+            if (type == '\x03'/*lock*/)
             {
                 const bool is_world_lock = !is_tile_lock(block.fg);
                 const ::tile_lock *tile_lock = (is_world_lock) ? nullptr : this->tile_lock_at(block_pos);
@@ -857,14 +908,7 @@ void world::refresh_tile_lock_map()
                 blob.u32(static_cast<u_int>(access ? access->size() : 0));
                 if (access) for (int user_id : *access) blob.u32(static_cast<u_int>(user_id));
             }
-            else if (type == '\x04'/*seed*/)
-            {
-                auto tree = std::ranges::find(this->trees, block_pos, &::tree::pos);
-                if (tree != this->trees.end())
-                {
-                    blob.push_back(tree->to_blob(true));
-                }
-            }
+            else append_extra(*this, block_pos, block, blob);
         }
         ++i;
     }
@@ -1234,6 +1278,8 @@ int add_object(ENetEvent& event, ::slot slot, const ::pos& pos, ::world &world)
     {
         if (remaining <= 0) break;
         if (object.id != slot.id || object.count >= 200 || object.pos.by_32(true) != tile_pos) continue;
+        /* gem = 1 objek per pecahan. digabung membuat nilainya aneh dan tidak tampil benar */
+        if (slot.id == 112 && world.objects.size() < MAX_WORLD_OBJECTS) continue;
 
         const int add = std::min<int>(remaining, 200 - object.count);
         object.count += static_cast<u_short>(add);
@@ -1273,6 +1319,9 @@ int add_object(ENetEvent& event, ::slot slot, const ::pos& pos, ::world &world)
 
 void add_drop(ENetEvent &event, ::slot im, ::pos pos, ::world &world) // @todo
 {
+    im.count = machines::collect(event, world, im); // @note magplant/gaia/tesseract
+    if (im.count <= 0) return;
+
     add_object(event, im, ::pos{
         pos.x + RandomRange(0, 16),
         pos.y + RandomRange(0, 16)
@@ -1293,24 +1342,6 @@ namespace
         blob.u8(get_type(item));
         switch (item.type)
         {
-            case type::DOOR:
-            {
-                auto door = std::ranges::find(world.doors, gamePacket.punch, &::door::pos);
-                if (door != world.doors.end())
-                {
-                    blob.push_back(door->to_blob());
-                }
-                break;
-            }
-            case type::SIGN:
-            {
-                auto sign = std::ranges::find(world.signs, gamePacket.punch, &::sign::pos);
-                if (sign != world.signs.end())
-                {
-                    blob.push_back(sign->to_blob());
-                }
-                break;
-            }
             case type::LOCK:
             {
                 const bool is_world_lock = !is_tile_lock(block.fg);
@@ -1334,15 +1365,9 @@ namespace
                 }
                 break;
             }
-            case type::SEED:
-            {
-                auto tree = std::ranges::find(world.trees, gamePacket.punch, &::tree::pos);
-                if (tree != world.trees.end())
-                {
-                    blob.push_back(tree->to_blob(true));
-                }
+            default:
+                append_extra(world, gamePacket.punch, block, blob);
                 break;
-            }
         }
         return blob;
     }

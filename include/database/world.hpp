@@ -54,6 +54,7 @@ struct block
     u_char state[4];
 
     u_char hits[2] = {0, 0}; // @note fg, bg
+    long long last_hit{0}; // @note milidetik, untuk mereset retak
 
     void reset();
 

@@ -17,6 +17,7 @@
 #include "friends.hpp"
 #include "megaphone.hpp"
 #include "tools/boxes.hpp"
+#include "tools/machines.hpp"
 
 #include "__dialog_return.hpp"
 
@@ -42,6 +43,7 @@ std::unordered_map<std::string, std::function<void(ENetEvent &, const ::hPipe &)
     {"create_blast", std::bind(&create_blast, std::placeholders::_1, std::placeholders::_2)},
     {"socialportal", std::bind(&socialportal, std::placeholders::_1, std::placeholders::_2)},
     {"friends", std::bind(&friends_dialog, std::placeholders::_1, std::placeholders::_2)},
+    {"machine", std::bind(&machines::dialog, std::placeholders::_1, std::placeholders::_2)},
     {"box", std::bind(&boxes::dialog, std::placeholders::_1, std::placeholders::_2)},
     {"megaphone", std::bind(&megaphone, std::placeholders::_1, std::placeholders::_2)}
 };

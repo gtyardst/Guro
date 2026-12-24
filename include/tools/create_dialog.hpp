@@ -17,6 +17,7 @@ public:
     create_dialog& embed_data(std::string id, std::string data);
     create_dialog& embed_data(std::string id, int data);
     create_dialog& add_spacer(std::string size);
+    create_dialog& add_checkbox(std::string id, std::string label, bool checked);
     create_dialog& set_custom_spacing(short x, short y);
     create_dialog& add_layout_spacer(std::string layout);
     create_dialog& add_button(std::string btn_id, std::string btn_name);

@@ -15,6 +15,20 @@ namespace
     int next_id{}; // @note penanda untuk tombol hapus per pesan
 
     constexpr std::size_t MAX_ENTRIES = 20;
+    constexpr int MIN_GIFT_RARITY = 2;
+
+    struct setting { bool public_add{true}; bool hide_names{false}; }; // @note bulletin board
+    std::map<std::pair<std::string, int>, setting> settings{};
+
+    void persist_setting(const std::string &world, int tile)
+    {
+        const setting &s = settings[{world, tile}];
+        const int public_add = s.public_add, hide_names = s.hide_names;
+        ::hStmt hStmt{ "REPLACE INTO box_setting (world, tile, public_add, hide_names) VALUES (?, ?, ?, ?)" };
+        MYSQL_BIND params[4] = { make_bind_in(world), make_bind_in(tile), make_bind_in(public_add), make_bind_in(hide_names) };
+        hStmt.bind_param(params);
+        hStmt.execute();
+    }
     std::map<std::pair<std::string, int>, std::vector<entry>> storage{}; // @note {world, tile}
 
     void persist(const std::string &world, int tile)
@@ -74,8 +88,10 @@ namespace
     {
         ::peer *pPeer = static_cast<::peer*>(event.peer->data);
         const bool manager = is_manager(world, pos, *pPeer);
-        const auto it = storage.find({world.name, cord(pos.x_int(), pos.y_int())});
+        const std::pair<std::string, int> key{world.name, cord(pos.x_int(), pos.y_int())};
+        const auto it = storage.find(key);
         const std::vector<entry> list = (it == storage.end()) ? std::vector<entry>{} : it->second;
+        const bool full = list.size() >= MAX_ENTRIES;
 
         ::create_dialog dialog{};
         dialog.set_default_color("`o")
@@ -89,35 +105,75 @@ namespace
             if (manager)
             {
                 if (list.empty()) dialog.add_textbox("The box is empty.");
-                for (const entry &e : list)
-                    dialog.add_label_with_icon("small", std::format("{} x{} from `w{}``", id_to_item(e.item).raw_name, e.amount, username_of(e.uid)), e.item);
-                if (!list.empty()) dialog.add_button("take", "Take all");
-            }
-            dialog.add_item_picker("donate_item", "`wDonate an item``", "Choose an item to donate!");
-        }
-        else
-        {
-            const bool readable = (item.type == type::BULLETIN) || manager;
-            if (readable)
-            {
-                if (list.empty()) dialog.add_textbox("No messages yet.");
-                for (const entry &e : list)
+                else
                 {
-                    const std::string text = std::format("`w{}``{}: `2{}``", username_of(e.uid), stamp(e.created), e.message);
-                    if (manager) dialog.add_label_with_icon_button("small", text, letter_icon(item.id), std::format("del_{}", e.id));
-                    else dialog.add_label_with_icon("small", text, letter_icon(item.id));
+                    dialog.add_textbox(std::format("You have {} gift{} waiting:", list.size(), list.size() == 1 ? "" : "s"));
+                    for (const entry &e : list)
+                        dialog.add_checkbox(std::format("gift_{}", e.id), std::format("`w{} ({})`` from `w{}``", id_to_item(e.item).raw_name, e.amount, username_of(e.uid)), false);
+                    dialog.add_spacer("small")
+                        .add_button("take_selected", "`4Retrieve Selected Gifts``")
+                        .add_button("take_all", "`4Retrieve All Gifts``");
                 }
                 dialog.add_spacer("small");
             }
+            dialog.add_item_picker("donate_item", std::format("`wGive Gift`` (Min rarity: `#{}``)", MIN_GIFT_RARITY), "Choose an item to give!");
+            send_varlist(event.peer, { "OnDialogRequest", dialog.end_dialog("box", "Cancel", "") });
+            return;
+        }
+
+        if (item.type == type::MAILBOX)
+        {
             if (manager)
             {
-                dialog.add_label_with_icon("big", "`wOwner Options``", 242)
-                    .add_smalltext("To remove an individual comment, press the icon to the left of it.");
-                if (!list.empty()) dialog.add_button("clear", "Clear all");
+                if (list.empty()) dialog.add_textbox("Your mailbox is empty.");
+                for (const entry &e : list)
+                    dialog.add_label_with_icon_button("small", std::format("`#\"{}\"`` - `w{}``", e.message, username_of(e.uid)), letter_icon(item.id), std::format("del_{}", e.id));
+                dialog.add_spacer("small");
+                if (!list.empty())
+                {
+                    dialog.add_button("clear", "`4Empty Mailbox``");
+                    dialog.add_smalltext("Tap a letter's icon to remove only that one.");
+                }
             }
-            dialog.add_text_input("message", item.type == type::BULLETIN ? "Add to conversation?" : "Leave a message:", std::string{}, 100);
+            if (full) dialog.add_textbox(std::format("This mailbox already has `w{}`` letters in it, can't add more until {} cleared.", MAX_ENTRIES, manager ? "you have them" : "they are"));
+            else if (!manager)
+            {
+                dialog.add_textbox(std::format("This mailbox has `w{}`` letters.", list.size()))
+                    .add_text_input("message", "Write a letter:", std::string{}, 100)
+                    .add_button("add", "`2Send Letter``");
+            }
+            send_varlist(event.peer, { "OnDialogRequest", dialog.end_dialog("box", "Cancel", "") });
+            return;
         }
-        send_varlist(event.peer, { "OnDialogRequest", dialog.end_dialog("box", "Close", "OK") });
+
+        /* bulletin board */
+        const setting s = settings[key];
+        if (list.empty()) dialog.add_textbox("No messages yet.");
+        for (const entry &e : list)
+        {
+            if (s.hide_names) { dialog.add_smalltext(std::format("`2{}``", e.message)); continue; }
+            const std::string text = std::format("`w{}``{}: `2{}``", username_of(e.uid), stamp(e.created), e.message);
+            if (manager) dialog.add_label_with_icon_button("small", text, letter_icon(item.id), std::format("del_{}", e.id));
+            else dialog.add_label_with_icon("small", text, letter_icon(item.id));
+        }
+        dialog.add_spacer("small");
+        if (manager || s.public_add)
+        {
+            if (full) dialog.add_textbox("The board is full.");
+            else dialog.add_text_input("message", "Add to conversation?", std::string{}, 100)
+                .add_button("add", "`2Add``");
+        }
+        if (manager)
+        {
+            dialog.add_spacer("small")
+                .add_label_with_icon("big", "`wOwner Options``", 242)
+                .add_smalltext(s.hide_names ? "Uncheck `#Hide names`` to enable individual comment removal options."
+                                            : "To remove an individual comment, press the icon to the left of it.");
+            if (!list.empty()) dialog.add_button("clear", "`4Clear Board``");
+            dialog.add_checkbox("public_add", "Public can add", s.public_add)
+                .add_checkbox("hide_names", "Hide names", s.hide_names);
+        }
+        send_varlist(event.peer, { "OnDialogRequest", dialog.end_dialog("box", "Cancel", manager ? "OK" : "") });
     }
 
     /* cek item yang mau disumbang. return jumlah yang dimiliki, 0 = tidak boleh */
@@ -130,6 +186,11 @@ namespace
         if (gift.type == type::FIST || gift.type == type::WRENCH || (gift.cat & CAT_UNTRADEABLE))
         {
             on::ConsoleMessage(event.peer, "`4You can't donate that item.``");
+            return 0;
+        }
+        if (gift.rarity < MIN_GIFT_RARITY)
+        {
+            on::ConsoleMessage(event.peer, std::format("`4That item's rarity is too low. Minimum rarity: {}.``", MIN_GIFT_RARITY));
             return 0;
         }
         return pPeer->have_slot(::slot(item_id, 0));
@@ -162,6 +223,25 @@ void boxes::load()
         storage[{row[0], std::atoi(row[1])}].push_back({std::atoi(row[2]), std::atoi(row[3]), std::atoi(row[4]), row[5] ? row[5] : "", row[6] ? std::atoll(row[6]) : 0, ++next_id});
 
     mysql_free_result(res);
+
+    if (mysql_query(db.mysql, "SELECT world, tile, public_add, hide_names FROM box_setting")) return;
+    res = mysql_store_result(db.mysql);
+    if (res == nullptr) return;
+
+    for (MYSQL_ROW row; (row = mysql_fetch_row(res)) != nullptr; )
+        settings[{row[0], std::atoi(row[1])}] = {std::atoi(row[2]) != 0, std::atoi(row[3]) != 0};
+
+    mysql_free_result(res);
+}
+
+void boxes::forget(const std::string &world, int tile)
+{
+    if (settings.erase({world, tile}) == 0) return;
+
+    ::hStmt hStmt{ "DELETE FROM box_setting WHERE world = ? AND tile = ?" };
+    MYSQL_BIND params[2] = { make_bind_in(world), make_bind_in(tile) };
+    hStmt.bind_param(params);
+    hStmt.execute();
 }
 
 bool boxes::empty(const std::string &world, int tile)
@@ -178,6 +258,11 @@ void boxes::clear_world(const std::string &world)
     MYSQL_BIND params[1] = { make_bind_in(world) };
     hStmt.bind_param(params);
     hStmt.execute();
+
+    std::erase_if(settings, [&world](const auto &box) { return box.first.first == world; });
+    ::hStmt hSetting{ "DELETE FROM box_setting WHERE world = ?" };
+    hSetting.bind_param(params);
+    hSetting.execute();
 }
 
 void boxes::open(ENetEvent &event, ::world &world, const ::pos &pos, const ::item &item)
@@ -214,18 +299,23 @@ void boxes::dialog(ENetEvent &event, const ::hPipe &hPipe)
     {
         if (trade::is_trading(pPeer->user_id)) return;
 
-        if (button == "take" && manager)
+        if ((button == "take_all" || button == "take_selected") && manager)
         {
+            const bool all = (button == "take_all");
             std::vector<entry> left{};
+            int taken{}, blocked{};
             for (const entry &e : list)
             {
-                if (pPeer->have_slot(::slot(e.item, 0)) + e.amount > 200) { left.push_back(e); continue; }
+                if (!all && hPipe[std::format("gift_{}", e.id)] != "1") { left.push_back(e); continue; }
+                if (pPeer->have_slot(::slot(e.item, 0)) + e.amount > 200) { left.push_back(e); ++blocked; continue; }
                 modify_item_inventory(event, ::slot(e.item, e.amount));
+                ++taken;
             }
             list = std::move(left);
             persist(world->name, tile);
             pPeer->mysql_update_all();
-            on::ConsoleMessage(event.peer, list.empty() ? "You took everything." : "Some items stayed because your backpack stack is full.");
+            if (blocked) on::ConsoleMessage(event.peer, "`4Some gifts stayed because your backpack stack is full.``");
+            else on::ConsoleMessage(event.peer, taken ? std::format("You retrieved {} gift(s).", taken) : "Select a gift first.");
             return;
         }
 
@@ -247,8 +337,12 @@ void boxes::dialog(ENetEvent &event, const ::hPipe &hPipe)
         return;
     }
 
+    const bool board = (item.type == type::BULLETIN);
+    setting &s = settings[{world->name, tile}];
+
     if (button.starts_with("del_") && manager)
     {
+        if (board && s.hide_names) return;
         const int id = atoi(button.c_str() + 4);
         std::erase_if(list, [id](const entry &e) { return e.id == id; });
         persist(world->name, tile);
@@ -260,15 +354,30 @@ void boxes::dialog(ENetEvent &event, const ::hPipe &hPipe)
     {
         list.clear();
         persist(world->name, tile);
-        on::ConsoleMessage(event.peer, "Cleared.");
+        on::ConsoleMessage(event.peer, board ? "Board cleared." : "Mailbox emptied.");
         return;
     }
 
+    /* simpan centang Owner Options (ikut terkirim saat Add maupun OK) */
+    bool changed{};
+    if (board && manager)
+    {
+        const std::string public_add = hPipe["public_add"], hide_names = hPipe["hide_names"];
+        if (!public_add.empty() && s.public_add != (public_add == "1")) s.public_add = (public_add == "1"), changed = true;
+        if (!hide_names.empty() && s.hide_names != (hide_names == "1")) s.hide_names = (hide_names == "1"), changed = true;
+        if (changed) persist_setting(world->name, tile);
+    }
+
     const std::string message = clean(hPipe["message"]);
-    if (message.empty()) return;
+    if (message.empty())
+    {
+        if (changed) on::ConsoleMessage(event.peer, "Settings saved.");
+        return;
+    }
+    if (board && !manager && !s.public_add) return;
     if (list.size() >= MAX_ENTRIES) { on::ConsoleMessage(event.peer, "It's full."); return; }
 
     list.push_back({pPeer->user_id, 0, 0, message, std::time(nullptr), ++next_id});
     persist(world->name, tile);
-    on::ConsoleMessage(event.peer, "Message sent.");
+    on::ConsoleMessage(event.peer, board ? "Message added." : "Letter sent.");
 }

@@ -100,6 +100,9 @@ public:
     bool logged_in{}; // @note true once the peer has completed game logon.
     bool displaced{}; // @note true when another login took over this account; state was already saved.
     bool kicked_existing{}; // @note true when this login kicked an older session.
+    std::string remote_world{}; // @note magplant yang tersambung ke remote
+    int remote_tile{-1};
+
     std::array<float, 10ull> clothing{}; // @note peer's clothing {id, clothing::}
     u_char punch_effect{}; // @note last equipped clothing that has a effect. supporting 0-255 effects.
 
@@ -110,7 +113,7 @@ public:
     float game_version{0.0f};
 
     u_int skin_color{ 2527912447 };
-    u_int hair_color{ 0xffffff00 }; // @note 0xBBGGRR00, putih = warna asli item rambut
+    u_int hair_color{ 0xffffffff }; // @note 0xBBGGRRAA (AA harus ff), putih = warna asli item rambut
 
     int state{}; // @note using pstate::
 

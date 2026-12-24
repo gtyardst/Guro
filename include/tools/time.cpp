@@ -1,10 +1,10 @@
 #include "pch.hpp"
 
+#include <ctime>
+
 #include "time.hpp"
 
 u_int ticks()
 {
-    struct timespec ts{};
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    return (u_int)(ts.tv_sec);
+    return static_cast<u_int>(std::time(nullptr)); // @note waktu asli (detik), tetap benar setelah restart
 }

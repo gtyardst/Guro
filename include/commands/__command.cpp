@@ -22,6 +22,7 @@
 #include "news.hpp"
 #include "weather.hpp"
 #include "ghost.hpp"
+#include "wear.hpp"
 
 #include "__command.hpp"
 
@@ -78,6 +79,7 @@ const std::unordered_map<std::string_view, void(*)(ENetEvent&, std::string_view)
     {"/news", news},
     {"/weather", weather},
     {"/ghost", ghost},
+    {"/wear", wear},
     {"/wave", on::Action}, {"/dance", on::Action}, {"/love", on::Action}, {"/sleep", on::Action}, {"/facepalm", on::Action}, {"/fp", on::Action}, 
     {"/smh", on::Action}, {"/yes", on::Action}, {"/no", on::Action}, {"/omg", on::Action}, {"/idk", on::Action}, {"/shrug", on::Action}, 
     {"/furious", on::Action}, {"/rolleyes", on::Action}, {"/foldarms", on::Action}, {"/fa", on::Action}, {"/stubborn", on::Action}, {"/fold", on::Action}, 
