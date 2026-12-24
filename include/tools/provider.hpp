@@ -9,4 +9,5 @@ namespace provider
     extern void restart(const std::string &world, int tile);
     extern void erase(const std::string &world, int tile);
     extern void clear_world(const std::string &world);
+    extern void swap_world(const std::string &a, const std::string &b);
 }

@@ -29,6 +29,14 @@ void drop_item(ENetEvent& event, const ::hPipe &hPipe)
     };
     const ::pos tile_pos = drop_pos.by_32(true);
 
+    if (tile_pos.x_int() < 0 || tile_pos.x_int() >= 100 || tile_pos.y_int() < 0 || tile_pos.y_int() >= 60) return;
+    const ::block &front = world->blocks[cord(tile_pos.x_int(), tile_pos.y_int())];
+    if (front.fg == 6/*Main Door*/ || (front.fg != 0 && id_to_item(front.fg).collision == collision::FULL))
+    {
+        on::ConsoleMessage(event.peer, "You can't drop that here, face somewhere with open space.");
+        return;
+    }
+
     int capacity = 0;
     for (const ::object &object : world->objects)
     {

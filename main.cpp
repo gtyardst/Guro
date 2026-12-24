@@ -7,6 +7,8 @@
 #include "include/tools/boxes.hpp"
 #include "include/tools/provider.hpp"
 #include "include/tools/machines.hpp"
+#include "include/tools/vending.hpp"
+#include "include/commands/moderation.hpp"
 #include "include/tools/effects.hpp"
 #include "include/pch.hpp"
 #include "include/eventType/_eventType.hpp"
@@ -57,6 +59,8 @@ int main()
     boxes::load();
     provider::load();
     machines::load();
+    vending::load();
+    moderation::load();
 
     decode_items_dat();
     parse_store();

@@ -1,6 +1,7 @@
 #include "pch.hpp"
 
 #include "tools/create_dialog.hpp"
+#include "commands/moderation.hpp"
 
 #include "wrench.hpp"
 
@@ -102,6 +103,7 @@ void action::wrench(ENetEvent& event, const std::string& header)
                 /* wrench someone else */
                 else
                 {
+                    const bool can_moderate = moderation::has_world_rights(*world, pPeer->user_id, pPeer->role);
                     send_varlist(event.peer, {
                         "OnDialogRequest",
                         ::create_dialog()
@@ -113,6 +115,9 @@ void action::wrench(ENetEvent& event, const std::string& header)
                             .add_spacer("small")
                           // add_dual_layer_icon_label|small|`9Guild: `2{NAME}``|left|0|14722|1.0|1|
                           // add_textbox|`9Rank: `2{RANK}``|left|
+                            .add_button("pull", can_moderate ? "`5Pull``" : "")
+                            .add_button("kick", can_moderate ? "`4Kick``" : "")
+                            .add_button("worldban", can_moderate ? "`4World Ban``" : "")
                             .add_button("trade", "`wTrade``")
                             .add_button("sendpm", "`wSend Message``")
                             .add_textbox("(No Battle Leash equipped)")

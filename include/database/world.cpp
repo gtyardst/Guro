@@ -5,6 +5,7 @@
 
 #include "tools/provider.hpp"
 #include "tools/machines.hpp"
+#include "tools/vending.hpp"
 
 #include "world.hpp"
 
@@ -854,7 +855,7 @@ namespace
                 blob.u32(0);
                 break;
             case type::VENDING_MACHINE:
-                blob.u32(0); blob.i32(0);
+                vending::write_extra(world.name, cord(pos.x_int(), pos.y_int()), blob);
                 break;
             case type::MANNEQUIN:
                 text(); blob.u8(0); blob.u32(0);

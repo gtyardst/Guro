@@ -10,6 +10,7 @@
 #include <cctype>
 #include <unordered_map>
 
+#include "commands/moderation.hpp"
 #include "popup.hpp"
 
 namespace
@@ -40,6 +41,13 @@ static const std::unordered_map<std::string, std::string> rml_pages{
 void popup(ENetEvent& event, const ::hPipe &hPipe)
 {
     ::peer *pPeer = static_cast<::peer*>(event.peer->data);
+
+    if (const std::string button = hPipe["buttonClicked"]; button == "pull" || button == "kick" || button == "worldban")
+    {
+        if (ENetPeer *target = find_target_in_world(pPeer, hPipe))
+            moderation::act(event, button == "worldban" ? "ban" : button, target);
+        return;
+    }
 
     if (hPipe["buttonClicked"] == "title_edit")
     {
@@ -255,6 +263,7 @@ void sendpm_dialog(ENetEvent& event, const ::hPipe &hPipe)
         message.erase(message.begin());
 
     if (message.empty()) return;
+    if (moderation::blocked_if_muted(event)) return;
 
     ENetPeer *target_peer = social::find_online_peer_by_uid(target_uid);
     if (target_peer == nullptr)

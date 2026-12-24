@@ -1,5 +1,7 @@
 #include "pch.hpp"
 
+#include "moderation.hpp"
+
 #include "database/social.hpp"
 #include "onVariant/ConsoleMessage.hpp"
 
@@ -19,6 +21,7 @@ namespace
 
 void msg(ENetEvent& event, const std::string_view text)
 {
+    if (moderation::blocked_if_muted(event)) return;
     std::string trimmed(text);
     while (!trimmed.empty() && std::isspace(static_cast<unsigned char>(trimmed.back())))
         trimmed.pop_back();

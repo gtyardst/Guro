@@ -4,6 +4,7 @@
 
 #include "onVariant/ConsoleMessage.hpp"
 #include "tools/string.hpp"
+#include "tools/world_tools.hpp"
 
 #include <algorithm>
 
@@ -59,6 +60,12 @@ void lock_edit(ENetEvent& event, const ::hPipe &hPipe)
 
     const bool is_world_lock = !is_tile_lock(item.id);
     ::tile_lock *tile_lock = (is_world_lock) ? nullptr : world->tile_lock_at(pos);
+
+    if (is_world_lock && hPipe["buttonClicked"] == "MoveLock")
+    {
+        world_tools::move_world_lock(event, *world);
+        return;
+    }
 
     if (is_world_lock)
     {

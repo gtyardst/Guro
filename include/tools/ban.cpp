@@ -67,3 +67,8 @@ bool ban::is_world_banned(const std::string &world, int user_id)
     world_bans.erase(it);
     return false;
 }
+
+void ban::clear_world(const std::string &world)
+{
+    std::erase_if(world_bans, [&world](const auto &entry) { return entry.first.first == world; });
+}

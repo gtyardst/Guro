@@ -4,6 +4,8 @@
 #include "tools/boxes.hpp"
 #include "tools/provider.hpp"
 #include "tools/machines.hpp"
+#include "tools/vending.hpp"
+#include "tools/world_tools.hpp"
 
 #include "onVariant/NameChanged.hpp"
 #include "onVariant/SetClothing.hpp"
@@ -145,6 +147,7 @@ namespace
             d += std::format("add_text_input|Tempo|Music Tempo|{}|3|\n", world.tempo);
             d += std::format("add_checkbox|InvisibleMusic|Make custom music blocks invisible for other players|{}|\n", to_char(world.lock_state & DISABLE_MUSIC_RENDER));
             d += "add_checkbox|SetAsHome|Set as Home World|0|\n";
+            d += "add_button|MoveLock|Move lock in front of me|noflags|0|0|\n";
             d += std::format("add_text_input|EntryLevel|Minimum entry level|{}|3|\n", world.minimum_entry_level);
             d += "add_smalltext|Set minimum world entry level.|\n";
             d += std::format("add_text_input|WorldTimer|World timer (minutes)|{}|3|\n", world.world_timer);
@@ -309,7 +312,7 @@ void tile_change(ENetEvent& event, ::gamePacket gamePacket)
         }
         else if (gamePacket.id == 32) // @note wrenching a block
         {
-            if (item.type != type::LOCK && !boxes::is_box(item.type) && !world->can_place(pPeer->user_id, gamePacket.punch, pPeer->role))
+            if (item.type != type::LOCK && item.type != type::VENDING_MACHINE && !boxes::is_box(item.type) && !world->can_place(pPeer->user_id, gamePacket.punch, pPeer->role))
             {
                 play_positioned(event, "audio/cant_place_tile.wav");
                 return;
@@ -378,6 +381,8 @@ void tile_change(ENetEvent& event, ::gamePacket gamePacket)
             u_char apply_damage_value{}; // @note used to change a tile value without using send_tile_update() 
             if (block.fg != 0 && (machines::is_sucker(item) || machines::is_auto(item)) && !machines::empty(world->name, cord(tx, ty)))
                 throw std::runtime_error("Empty it first!");
+            if (block.fg != 0 && item.type == type::VENDING_MACHINE && !vending::empty(world->name, cord(tx, ty)))
+                throw std::runtime_error("Empty the machine and collect its World Locks first!");
             reset_old_hits(block, item);
 
             if (pPeer->clothing[clothing::HAND] == 2952/*Digger's Spade*/)
@@ -544,6 +549,7 @@ else
                 provider::erase(world->name, tile);
                 boxes::forget(world->name, tile);
                 machines::erase(world->name, tile);
+                vending::erase(world->name, tile);
             }
             
             /* @todo update these changes with tile_update() */
@@ -718,10 +724,22 @@ else
             float particle{};
             switch (hair_dye ? 0 : item.id)
             {
+                case 2580: // @note Change of Address
+                {
+                    if (world->owner != pPeer->user_id) throw std::runtime_error("Use this in a world you have World Locked.");
+                    world_tools::swap_dialog_open(event);
+                    return; // @note item baru terpakai setelah tukar berhasil
+                }
                 case 1404: // @note Door Mover
                 {
+                    if (world->owner != pPeer->user_id && pPeer->role != role::DEVELOPER)
+                        throw std::runtime_error("Only usable in a world you have World Locked.");
+                    if (gamePacket.punch.y_int() >= 59) throw std::runtime_error("There's no room to put the door there!");
                     if (!door_mover(*world, gamePacket.punch)) throw std::runtime_error("There's no room to put the door there! You need 2 empty spaces vertically.");
                     world->dirty = true;
+                    world->spawn = gamePacket.punch.by_32(false);
+                    modify_item_inventory(event, ::slot(item.id, -1));
+                    world->save();
 
                     std::string remember_name = world->name;
                     peers(pPeer->recent_worlds.back(), PeerSearch::WORLD, [&](ENetPeer *peer) 
@@ -988,21 +1006,7 @@ else
                 }
                 case type::VENDING_MACHINE:
                 {
-                    send_varlist(event.peer, {
-                        "OnDialogRequest",
-                        ::create_dialog()
-                            .set_default_color("`o")
-                            .add_label_with_icon("big", std::format("`w{}``", item.raw_name), item.id)
-                            .add_spacer("small")
-                            .embed_data("tilex", gamePacket.punch.x)
-                            .embed_data("tiley", gamePacket.punch.y)
-                            .add_textbox("This machine is empty.")
-                            .add_item_picker("stockitem", "`wPut an item in``", "Choose an item to put in the machine!")
-                            .add_smalltext("Upgrade to a DigiVend Machine for `44,000 Gems``.")
-                            .add_button("upgradedigital", "Upgrade to DigiVend")
-                            .add_spacer("small")
-                            .end_dialog("vending", "Close", "")
-                    });
+                    vending::open(event, *world, gamePacket.punch, item);
                     break;
                 }
             }
@@ -1223,7 +1227,7 @@ else
             (item.type == type::BACKGROUND) ? block.bg = gamePacket.id : block.fg = gamePacket.id;
             world->mark_block_locked(gamePacket.punch, block);
             world->dirty = true;
-            if (machines::is_sucker(item) || machines::is_growscan(item)) tile_update = true;
+            if (machines::is_sucker(item) || machines::is_growscan(item) || item.type == type::VENDING_MACHINE) tile_update = true;
             modify_item_inventory(event, ::slot(item.id, -1));
         }
         gamePacket.netid = pPeer->netid; // @todo sometimes rgt has this as 0

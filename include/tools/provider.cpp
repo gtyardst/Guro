@@ -70,3 +70,13 @@ void provider::clear_world(const std::string &world)
     hStmt.bind_param(params);
     hStmt.execute();
 }
+
+void provider::swap_world(const std::string &a, const std::string &b)
+{
+    {
+        decltype(started) moved{};
+        for (auto &[key, value] : started)
+            moved[{key.first == a ? b : key.first == b ? a : key.first, key.second}] = value;
+        started.swap(moved);
+    }
+}

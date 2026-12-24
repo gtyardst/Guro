@@ -14,6 +14,7 @@ namespace machines
     extern bool empty(const std::string &world, int tile);
     extern void erase(const std::string &world, int tile);
     extern void clear_world(const std::string &world);
+    extern void swap_world(const std::string &a, const std::string &b);
 
     extern void write_extra(const ::item &box, const std::string &world, int tile, ::blob &blob); // @note data peta
 

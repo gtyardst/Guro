@@ -381,3 +381,19 @@ void boxes::dialog(ENetEvent &event, const ::hPipe &hPipe)
     persist(world->name, tile);
     on::ConsoleMessage(event.peer, board ? "Message added." : "Letter sent.");
 }
+
+void boxes::swap_world(const std::string &a, const std::string &b)
+{
+    {
+        decltype(storage) moved{};
+        for (auto &[key, value] : storage)
+            moved[{key.first == a ? b : key.first == b ? a : key.first, key.second}] = value;
+        storage.swap(moved);
+    }
+    {
+        decltype(settings) moved{};
+        for (auto &[key, value] : settings)
+            moved[{key.first == a ? b : key.first == b ? a : key.first, key.second}] = value;
+        settings.swap(moved);
+    }
+}

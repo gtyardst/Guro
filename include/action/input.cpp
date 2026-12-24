@@ -5,6 +5,7 @@
 #include "tools/time.hpp"
 #include "tools/random.hpp"
 #include "tools/return_msg.hpp"
+#include "commands/moderation.hpp"
 
 #include "input.hpp"
 
@@ -48,7 +49,7 @@ void action::input(ENetEvent& event, const std::string& header)
     }
     else 
     {
-        if (pPeer->state & S_DUCT_TAPE)
+        if ((pPeer->state & S_DUCT_TAPE) || moderation::is_muted(pPeer->user_id))
         {
             for (char &c : text)
                 if (c != ' ') c = (RandomRange(1, 3) == 1) ? 'm' : 'f';

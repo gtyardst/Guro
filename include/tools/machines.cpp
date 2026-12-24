@@ -320,7 +320,12 @@ void machines::dialog(ENetEvent &event, const ::hPipe &hPipe)
     const ::pos pos{x, y};
     const ::item &item = id_to_item(world->blocks[tile].fg);
     if (!is_sucker(item) && !is_growscan(item) && !is_auto(item)) return;
-    if (!world->can_place(pPeer->user_id, pos, pPeer->role)) return;
+    /* world public tidak boleh membuat siapa pun bisa mengambil isi mesin */
+    const ::tile_lock *area = world->tile_lock_covering(pos);
+    const bool trusted = pPeer->role != role::PLAYER || (area
+        ? area->owner == pPeer->user_id || std::ranges::find(area->access, pPeer->user_id) != area->access.end()
+        : world->owner == pPeer->user_id || std::ranges::find(world->access, pPeer->user_id) != world->access.end());
+    if (!trusted) return;
 
     const std::string button = hPipe["buttonClicked"];
     if (is_growscan(item))
@@ -654,5 +659,15 @@ void machines::tick()
                 persist(world.name, tile);
             }
         }
+    }
+}
+
+void machines::swap_world(const std::string &a, const std::string &b)
+{
+    {
+        decltype(storage) moved{};
+        for (auto &[key, value] : storage)
+            moved[{key.first == a ? b : key.first == b ? a : key.first, key.second}] = value;
+        storage.swap(moved);
     }
 }

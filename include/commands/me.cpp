@@ -1,11 +1,14 @@
 #include "pch.hpp"
 
+#include "moderation.hpp"
+
 #include "onVariant/ConsoleMessage.hpp"
 
 #include "me.hpp"
 
 void me(ENetEvent& event, const std::string_view text)
 {
+    if (moderation::blocked_if_muted(event)) return;
     
     const std::string message{ text.substr(sizeof("/me ")-1) };
     ::peer *pPeer = static_cast<::peer*>(event.peer->data);

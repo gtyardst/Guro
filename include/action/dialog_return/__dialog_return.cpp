@@ -19,6 +19,9 @@
 #include "title_edit.hpp"
 #include "tools/boxes.hpp"
 #include "tools/machines.hpp"
+#include "tools/vending.hpp"
+#include "tools/world_tools.hpp"
+#include "commands/moderation.hpp"
 
 #include "__dialog_return.hpp"
 
@@ -45,6 +48,9 @@ std::unordered_map<std::string, std::function<void(ENetEvent &, const ::hPipe &)
     {"create_blast", std::bind(&create_blast, std::placeholders::_1, std::placeholders::_2)},
     {"socialportal", std::bind(&socialportal, std::placeholders::_1, std::placeholders::_2)},
     {"friends", std::bind(&friends_dialog, std::placeholders::_1, std::placeholders::_2)},
+    {"vending", std::bind(&vending::dialog, std::placeholders::_1, std::placeholders::_2)},
+    {"world_swap", std::bind(&world_tools::swap_dialog, std::placeholders::_1, std::placeholders::_2)},
+    {"punish", std::bind(&moderation::punish_dialog, std::placeholders::_1, std::placeholders::_2)},
     {"machine", std::bind(&machines::dialog, std::placeholders::_1, std::placeholders::_2)},
     {"box", std::bind(&boxes::dialog, std::placeholders::_1, std::placeholders::_2)},
     {"megaphone", std::bind(&megaphone, std::placeholders::_1, std::placeholders::_2)}

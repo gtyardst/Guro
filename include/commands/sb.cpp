@@ -1,11 +1,14 @@
 #include "pch.hpp"
 
+#include "moderation.hpp"
+
 #include "onVariant/ConsoleMessage.hpp"
 
 #include "sb.hpp"
 
 void sb(ENetEvent& event, const std::string_view text)
 {
+    if (moderation::blocked_if_muted(event)) return;
     std::vector<std::string> spaces = readch(text.data(), ' ');
     ::peer *pPeer = static_cast<::peer*>(event.peer->data);
 

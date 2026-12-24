@@ -10,5 +10,6 @@ namespace ban
     extern bool remove_ip(const std::string &ip);
 
     extern void add_world(const std::string &world, int user_id); // @note 1 jam, hilang kalau server restart
+    extern void clear_world(const std::string &world);
     extern bool is_world_banned(const std::string &world, int user_id);
 }

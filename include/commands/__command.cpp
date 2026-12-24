@@ -24,6 +24,7 @@
 #include "ghost.hpp"
 #include "wear.hpp"
 #include "dev.hpp"
+#include "moderation.hpp"
 
 #include "__command.hpp"
 
@@ -33,7 +34,7 @@
 void help_return(ENetEvent& event, const std::string_view text)
 {
     ::peer *pPeer = static_cast<::peer*>(event.peer->data);
-    const std::set<std::string_view> staff_only{ "/1hit", "/banip", "/check", "/find", "/resetworld", "/unbanip" };
+    const std::set<std::string_view> staff_only{ "/1hit", "/mute", "/unmute", "/summon", "/warpto", "/punish", "/banip", "/check", "/find", "/resetworld", "/unbanip" };
     const std::set<std::string_view> developer_only{ "/setrole", "/tumbuh", "/setgems", "/setlevels", "/setxp", "/nuke", "/give", "/drop" };
 
     std::set<std::string_view> normal{}, staff{}; // @note std::set = otomatis urut A-Z
@@ -81,6 +82,8 @@ const std::unordered_map<std::string_view, void(*)(ENetEvent&, std::string_view)
     {"/news", news},
     {"/weather", weather},
     {"/ghost", ghost},
+    {"/kick", kick}, {"/pull", pull}, {"/ban", world_ban}, {"/uba", uba},
+    {"/mute", mute}, {"/unmute", unmute}, {"/summon", summon}, {"/warpto", warpto}, {"/punish", punish},
     {"/wear", wear},
     {"/tumbuh", tumbuh}, {"/setgems", setgems}, {"/setlevels", setlevels}, {"/setxp", setxp},
     {"/nuke", nuke}, {"/give", give}, {"/drop", drop_cmd},

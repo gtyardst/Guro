@@ -14,6 +14,8 @@ void mysql_gateway::create_table_if_not_exist()
     mysql_query(mysql, "CREATE TABLE IF NOT EXISTS banned_ip (ip VARCHAR(45) NOT NULL PRIMARY KEY)");
     mysql_query(mysql, "CREATE TABLE IF NOT EXISTS box_entry (world VARCHAR(24) NOT NULL, tile INT NOT NULL, uid INT NOT NULL, item_id INT NOT NULL, amount INT NOT NULL, message VARCHAR(128), created BIGINT DEFAULT 0)");
     mysql_query(mysql, "CREATE TABLE IF NOT EXISTS box_setting (world VARCHAR(24) NOT NULL, tile INT NOT NULL, public_add TINYINT NOT NULL DEFAULT 1, hide_names TINYINT NOT NULL DEFAULT 0, PRIMARY KEY (world, tile))");
+    mysql_query(mysql, "CREATE TABLE IF NOT EXISTS vending (world VARCHAR(24) NOT NULL, tile INT NOT NULL, item INT NOT NULL, stock INT NOT NULL, price INT NOT NULL, earned INT NOT NULL, PRIMARY KEY (world, tile))");
+    mysql_query(mysql, "CREATE TABLE IF NOT EXISTS mute (uid INT NOT NULL PRIMARY KEY, until_time BIGINT NOT NULL)");
     mysql_query(mysql, "CREATE TABLE IF NOT EXISTS machine (world VARCHAR(24) NOT NULL, tile INT NOT NULL, item INT NOT NULL, amount INT NOT NULL, active TINYINT NOT NULL DEFAULT 1, PRIMARY KEY (world, tile))");
     mysql_query(mysql, "CREATE TABLE IF NOT EXISTS provider_time (world VARCHAR(24) NOT NULL, tile INT NOT NULL, tick BIGINT NOT NULL, PRIMARY KEY (world, tile))");
     error = mysql_query(mysql,
