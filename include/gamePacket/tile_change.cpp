@@ -72,9 +72,7 @@ namespace
 
     void drop_gems(ENetEvent &event, int gems, const ::pos &pos, ::world &world)
     {
-        for (short i : {100, 50, 10, 5, 1}/* gem type */)
-            for (; gems >= i; gems -= i)
-                add_drop(event, {112, i}, pos, world);
+        add_gems(event, gems, pos, world);
     }
 
     /* buang data milik blok yang sudah hilang, supaya tidak dipakai blok baru di tempat yang sama */
@@ -84,6 +82,44 @@ namespace
         std::erase_if(world.doors, [&pos](const ::door &d) { return d.pos == pos; });
         std::erase_if(world.signs, [&pos](const ::sign &s) { return s.pos == pos; });
         std::erase_if(world.random_blocks, [&pos](const ::random_block &r) { return r.pos == pos; });
+    }
+
+    /* remote magplant: satu tap mengisi beberapa tile kosong dalam satu baris */
+    void remote_fill(ENetEvent &event, ::world &world, const ::item &item, const ::pos &start, const ::pos &standing, int machine_tile)
+    {
+        ::peer *pPeer = static_cast<::peer*>(event.peer->data);
+        const int want = std::min<int>(pPeer->remote_per_tap, machines::stored(world, machine_tile));
+        const int step = pPeer->facing_left ? -1 : 1;
+        const bool background = item.type == type::BACKGROUND;
+        int placed{};
+
+        for (int x = start.x_int(); x >= 0 && x < 100 && placed < want; x += step)
+        {
+            const ::pos pos{x, start.y_int()};
+            ::block &block = world.blocks[cord(x, start.y_int())];
+            if (background ? block.bg != 0 : block.fg != 0) continue;
+            if (item.collision == collision::FULL && pos == standing) continue;
+            if (!world.can_place(pPeer->user_id, pos, pPeer->role)) continue;
+
+            switch (item.type)
+            {
+                case type::DOOR: world.doors.emplace_back("", "", "", pos); break;
+                case type::SIGN: world.signs.emplace_back("", pos); break;
+                case type::SEED:
+                    std::erase_if(world.trees, [&pos](const ::tree &t) { return t.pos == pos; });
+                    world.trees.emplace_back(ticks() - item.tick / 2, RandomRange(1, 3), pos);
+                    block.state[2] = 0x11;
+                    break;
+                case type::ENTRANCE: block.state[2] |= S_PUBLIC; break;
+                case type::PROVIDER: provider::restart(world.name, cord(x, start.y_int())); break;
+            }
+            block.state[2] |= pPeer->facing_left ? S_LEFT : S_RIGHT;
+            (background ? block.bg : block.fg) = item.id;
+            world.mark_block_locked(pos, block);
+            send_tile_update(event, ::gamePacket{ .id = item.id, .punch = pos }, block, world);
+            ++placed;
+        }
+        machines::take(event, world, machine_tile, placed);
     }
 
     std::string build_lock_edit_dialog(const ::world &world, const ::pos &pos, const ::block &block, const ::item &item)
@@ -252,7 +288,7 @@ void tile_change(ENetEvent& event, ::gamePacket gamePacket)
                 if (const int color = paint_color(item.id); color >= 0 && (block.state[3] & S_VANISH) == color)
                     throw std::runtime_error(color == 0 ? "There's no paint to remove." : "That's already painted that color!");
             }
-            else if (block.fg != 0 && target.type == type::DONATION_BOX)
+            else if (from_machine < 0 && block.fg != 0 && target.type == type::DONATION_BOX)
             {
                 boxes::offer(event, *world, gamePacket.punch, item.id); // @note siapa pun boleh menyumbang
                 return;
@@ -290,7 +326,7 @@ void tile_change(ENetEvent& event, ::gamePacket gamePacket)
                 play_positioned(event, "audio/cant_place_tile.wav");
                 return;
             }
-            if (machines::is_sucker(item) || machines::is_growscan(item))
+            if (machines::is_sucker(item) || machines::is_growscan(item) || machines::is_auto(item))
             {
                 machines::open(event, *world, gamePacket.punch, item);
                 return;
@@ -352,7 +388,7 @@ void tile_change(ENetEvent& event, ::gamePacket gamePacket)
                 punch = false;
             }
             u_char apply_damage_value{}; // @note used to change a tile value without using send_tile_update() 
-            if (block.fg != 0 && machines::is_sucker(item) && !machines::empty(world->name, cord(tx, ty)))
+            if (block.fg != 0 && (machines::is_sucker(item) || machines::is_auto(item)) && !machines::empty(world->name, cord(tx, ty)))
                 throw std::runtime_error("Empty it first!");
             reset_old_hits(block, item);
 
@@ -986,6 +1022,12 @@ else
         }
         else // @note placing a block
         {
+            /* remote: kecuali menyilang seed di atas pohon, isi satu baris sekaligus */
+            if (from_machine >= 0 && !(item.type == type::SEED && id_to_item(block.fg).type == type::SEED && block.fg != 0))
+            {
+                remote_fill(event, *world, item, gamePacket.punch, gamePacket.pos.by_32(true), from_machine);
+                return;
+            }
             if (block.fg != 0) // @note placing something ontop of exisitng block
             {
                 bool update_tile{};
@@ -1026,7 +1068,7 @@ else
                 }
                 if (update_tile)
                 {
-                    if (from_machine >= 0) machines::take_one(event, *world, from_machine);
+                    if (from_machine >= 0) machines::take(event, *world, from_machine, 1);
                     else modify_item_inventory(event, ::slot(gamePacket.id, -1));
                     send_tile_update(event, std::move(gamePacket), block, *world);
                     return;
@@ -1194,8 +1236,7 @@ else
             world->mark_block_locked(gamePacket.punch, block);
             world->dirty = true;
             if (machines::is_sucker(item) || machines::is_growscan(item)) tile_update = true;
-            if (from_machine >= 0) machines::take_one(event, *world, from_machine);
-            else modify_item_inventory(event, ::slot(item.id, -1));
+            modify_item_inventory(event, ::slot(item.id, -1));
         }
         gamePacket.netid = pPeer->netid; // @todo sometimes rgt has this as 0
         send_gamePacket(*event.peer, gamePacket); // finished.

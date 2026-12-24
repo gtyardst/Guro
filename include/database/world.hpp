@@ -265,6 +265,7 @@ extern void remove_object(ENetEvent& event, signed uid);
 extern int  add_object(ENetEvent& event, ::slot slot, const ::pos &pos, ::world &world);
 
 extern void add_drop(ENetEvent &event, ::slot im, ::pos pos, ::world &world);
+extern void add_gems(ENetEvent &event, int gems, const ::pos &pos, ::world &world);
 
 extern void send_tile_update(ENetEvent &event, gamePacket s, ::block &b, ::world &world);
 extern void broadcast_tile_update(::world &world, gamePacket s, ::block &b);

@@ -6,6 +6,9 @@ namespace machines
     extern bool is_sucker(const ::item &item);
     extern bool is_growscan(const ::item &item);
     extern bool is_remote(const ::item &item);
+    extern bool is_auto(const ::item &item); // @note Heart of Gaia, Tesseract Manipulator
+
+    extern void tick(); // @note jalankan mesin otomatis, dipanggil dari loop utama
 
     extern void load(); // @note panggil setelah database tersambung
     extern bool empty(const std::string &world, int tile);
@@ -21,5 +24,6 @@ namespace machines
     extern void dialog(ENetEvent &event, const ::hPipe &hPipe);
 
     extern int remote_item(const ::world &world, int tile); // @note item yang bisa dipasang lewat remote, 0 = kosong
-    extern void take_one(ENetEvent &event, ::world &world, int tile);
+    extern int stored(const ::world &world, int tile);
+    extern void take(ENetEvent &event, ::world &world, int tile, int count);
 }

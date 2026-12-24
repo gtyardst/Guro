@@ -2,9 +2,13 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <map>
 
 #include "onVariant/ConsoleMessage.hpp"
+#include "onVariant/SetBux.hpp"
+#include "tools/random.hpp"
+#include "tools/time.hpp"
 #include "tools/create_dialog.hpp"
 #include "tools/string.hpp"
 
@@ -23,6 +27,36 @@ namespace
 
     bool is_gaia(const ::item &item)      { return lower(item.raw_name) == "gaia's beacon"; }
     bool is_tesseract(const ::item &item) { return lower(item.raw_name) == "unstable tesseract"; }
+
+    bool is_heart(const ::item &item)       { return lower(item.raw_name) == "heart of gaia"; }
+    bool is_manipulator(const ::item &item) { return lower(item.raw_name) == "tesseract manipulator"; }
+
+    constexpr int MAX_FUEL = 1'000'000;
+    constexpr long long HEART_DELAY = 1565;       // @note 2.300 gems per jam
+    constexpr long long MANIPULATOR_DELAY = 1500; // @note 1 gem per 1,5 detik
+    std::map<std::pair<std::string, int>, long long> next_action{}; // @note milidetik
+
+    /* blok yang boleh dijadikan target Tesseract Manipulator */
+    bool breakable_target(const ::item &item)
+    {
+        if (item.id == 0 || item.id == 18 || item.id == 32 || item.id == 112) return false;
+        if (item.cloth_type != clothing::NONE || (item.cat & CAT_UNTRADEABLE)) return false;
+        switch (item.type)
+        {
+            case type::LOCK: case type::MAIN_DOOR: case type::STRONG: case type::SEED: case type::CONSUMEABLE:
+            case type::DOOR: case type::PORTAL: case type::SIGN: case type::PROVIDER:
+            case type::MAILBOX: case type::BULLETIN: case type::DONATION_BOX:
+                return false;
+        }
+        return !machines::is_sucker(item) && !machines::is_growscan(item) && !machines::is_auto(item);
+    }
+
+    /* hanya pemilik world, pemegang akses, atau staff. world public tidak cukup */
+    bool trusted(const ::peer &peer, const ::world &world)
+    {
+        return peer.role != PLAYER || peer.user_id == world.owner ||
+            std::ranges::find(world.access, peer.user_id) != world.access.end();
+    }
 
     int capacity(const ::item &item) { return (is_gaia(item) || is_tesseract(item)) ? 1500 : 5000; }
 
@@ -53,6 +87,9 @@ namespace
         hStmt.execute();
     }
 
+    void open_auto(ENetEvent &event, ::world &world, const ::pos &pos, const ::item &item);
+    void dialog_auto(ENetEvent &event, ::world &world, const ::pos &pos, const ::item &item, const ::hPipe &hPipe);
+
     /* perbarui tampilan mesin untuk semua orang di world */
     void refresh(ENetEvent &event, ::world &world, int tile)
     {
@@ -82,6 +119,9 @@ namespace
             .add_spacer("small")
             .embed_data("tilex", pos.x_int())
             .embed_data("tiley", pos.y_int())
+            .add_button("blocks", floating ? "World Blocks" : "`2World Blocks``") // @note di atas, tidak perlu scroll
+            .add_button("floating", floating ? "`2Floating Items``" : "Floating Items")
+            .add_spacer("small")
             .add_textbox(floating ? "`wFloating items:``" : "`wWorld blocks:``");
         if (list.empty()) dialog.add_textbox("Nothing found.");
         for (const auto &[id, amount] : list)
@@ -89,8 +129,6 @@ namespace
             const std::string name = (id == 112) ? std::string{"Gems"} : id_to_item(id).raw_name;
             dialog.add_label_with_icon("small", std::format("`w{}`` : {}", name, amount), id);
         }
-        dialog.add_spacer("small")
-            .add_button(floating ? "blocks" : "floating", floating ? "World Blocks" : "Floating Items");
         send_varlist(event.peer, { "OnDialogRequest", dialog.end_dialog("machine", "Close", "") });
     }
 }
@@ -103,6 +141,11 @@ bool machines::is_sucker(const ::item &item)
 bool machines::is_growscan(const ::item &item)
 {
     return item.type != type::SEED && (item.type == type::GROWSCAN || lower(item.raw_name).starts_with("growscan"));
+}
+
+bool machines::is_auto(const ::item &item)
+{
+    return item.type != type::SEED && (is_heart(item) || is_manipulator(item));
 }
 
 bool machines::is_remote(const ::item &item)
@@ -185,6 +228,7 @@ short machines::collect(ENetEvent &event, ::world &world, ::slot slot)
 void machines::open(ENetEvent &event, ::world &world, const ::pos &pos, const ::item &item)
 {
     if (is_growscan(item)) return growscan(event, world, item, pos, false);
+    if (is_auto(item)) return open_auto(event, world, pos, item);
 
     const int tile = cord(pos.x_int(), pos.y_int());
     const auto it = storage.find({world.name, tile});
@@ -220,7 +264,14 @@ void machines::open(ENetEvent &event, ::world &world, const ::pos &pos, const ::
     if (m.amount > 0) dialog.add_button("retrieve", "`4Retrieve Items``");
     dialog.add_button("deposit", "`2Add Items From Backpack``");
     if (m.amount == 0) dialog.add_item_picker("choose", "`wChange Item``", std::format("Choose {} to collect!", what));
-    if (!is_gaia(item) && !is_tesseract(item)) dialog.add_button("remote", "`9Get Remote``");
+    if (!is_gaia(item) && !is_tesseract(item))
+    {
+        const ::peer *pPeer = static_cast<::peer*>(event.peer->data);
+        dialog.add_spacer("small")
+            .add_smalltext("Remote fills empty tiles in one row, in the direction you face.")
+            .add_text_input("per_tap", "Blocks per tap (1-100)", pPeer->remote_per_tap, 3)
+            .add_button("remote", "`9Get Remote``");
+    }
     send_varlist(event.peer, { "OnDialogRequest", dialog.end_dialog("machine", "Close", "OK") });
 }
 
@@ -237,7 +288,7 @@ void machines::dialog(ENetEvent &event, const ::hPipe &hPipe)
     const int tile = cord(x, y);
     const ::pos pos{x, y};
     const ::item &item = id_to_item(world->blocks[tile].fg);
-    if (!is_sucker(item) && !is_growscan(item)) return;
+    if (!is_sucker(item) && !is_growscan(item) && !is_auto(item)) return;
     if (!world->can_place(pPeer->user_id, pos, pPeer->role)) return;
 
     const std::string button = hPipe["buttonClicked"];
@@ -247,6 +298,10 @@ void machines::dialog(ENetEvent &event, const ::hPipe &hPipe)
         return;
     }
     if (world->owner == 0) return;
+    if (is_auto(item)) return dialog_auto(event, *world, pos, item, hPipe);
+
+    if (const std::string per_tap = hPipe["per_tap"]; !per_tap.empty())
+        pPeer->remote_per_tap = static_cast<short>(std::clamp(atoi(per_tap.c_str()), 1, 100));
 
     machine &m = storage[{world->name, tile}];
 
@@ -315,12 +370,208 @@ int machines::remote_item(const ::world &world, int tile)
     return it->second.item;
 }
 
-void machines::take_one(ENetEvent &event, ::world &world, int tile)
+int machines::stored(const ::world &world, int tile)
 {
     const auto it = storage.find({world.name, tile});
-    if (it == storage.end() || it->second.amount <= 0) return;
+    return it == storage.end() ? 0 : it->second.amount;
+}
 
-    --it->second.amount;
+void machines::take(ENetEvent &event, ::world &world, int tile, int count)
+{
+    const auto it = storage.find({world.name, tile});
+    if (it == storage.end() || it->second.amount <= 0 || count <= 0) return;
+
+    it->second.amount -= std::min(count, it->second.amount);
     persist(world.name, tile);
     refresh(event, world, tile);
+}
+
+namespace
+{
+    void open_auto(ENetEvent &event, ::world &world, const ::pos &pos, const ::item &item)
+    {
+        ::peer *pPeer = static_cast<::peer*>(event.peer->data);
+        const auto it = storage.find({world.name, cord(pos.x_int(), pos.y_int())});
+        const machine m = (it == storage.end()) ? machine{} : it->second;
+
+        ::create_dialog dialog{};
+        dialog.set_default_color("`o")
+            .add_label_with_icon("big", std::format("`w{}``", item.raw_name), item.id)
+            .add_spacer("small")
+            .embed_data("tilex", pos.x_int())
+            .embed_data("tiley", pos.y_int())
+            .add_textbox(is_heart(item) ?
+                "Harvests grown trees, top-left first. Uses 1 Gem per tree." :
+                "Breaks the chosen block, top-left first. Uses 1 Gem per block.");
+
+        const char *problem = (world.owner == 0) ? "This machine only works in a `2World-Locked`` world." :
+            !trusted(*pPeer, world) ? "Only the world owner and admins can use this machine." : nullptr;
+        if (problem != nullptr)
+        {
+            dialog.add_textbox(problem);
+            send_varlist(event.peer, { "OnDialogRequest", dialog.end_dialog("machine", "Close", "") });
+            return;
+        }
+
+        if (is_manipulator(item))
+        {
+            if (m.item != 0) dialog.add_label_with_icon("small", std::format("Target: `2{}``", id_to_item(m.item).raw_name), m.item);
+            dialog.add_item_picker("target", "`wChoose Target Block``", "Choose the block to break!");
+        }
+        dialog.add_textbox(std::format("Gems inside: `w{}``  (you have {})", m.amount, pPeer->gems))
+            .add_checkbox("active", "Machine is ON", m.active)
+            .add_text_input("gems", "Gems to add", 0, 7)
+            .add_button("addgems", "`2Add Gems``");
+        if (m.amount > 0 && (pPeer->user_id == world.owner || pPeer->role != PLAYER))
+            dialog.add_button("takegems", "`4Take Back Gems``");
+        send_varlist(event.peer, { "OnDialogRequest", dialog.end_dialog("machine", "Close", "OK") });
+    }
+
+    void dialog_auto(ENetEvent &event, ::world &world, const ::pos &pos, const ::item &item, const ::hPipe &hPipe)
+    {
+        ::peer *pPeer = static_cast<::peer*>(event.peer->data);
+        if (!trusted(*pPeer, world)) return;
+
+        machine &m = storage[{world.name, cord(pos.x_int(), pos.y_int())}];
+        const int tile = cord(pos.x_int(), pos.y_int());
+        if (const std::string active = hPipe["active"]; !active.empty()) m.active = (active == "1");
+
+        const std::string button = hPipe["buttonClicked"];
+        const int target = atoi(hPipe["target"].c_str());
+        if (target > 0 && is_manipulator(item))
+        {
+            if (target >= static_cast<int>(items.size()) || !breakable_target(id_to_item(target)))
+                on::ConsoleMessage(event.peer, "`4This machine can't break that.``");
+            else m.item = target;
+            persist(world.name, tile);
+            open_auto(event, world, pos, item);
+            return;
+        }
+
+        if (button == "addgems")
+        {
+            const long long wanted = std::atoll(hPipe["gems"].c_str());
+            const long long give = std::min({wanted, static_cast<long long>(pPeer->gems), static_cast<long long>(MAX_FUEL - m.amount)});
+            if (give <= 0) on::ConsoleMessage(event.peer, "`4Type how many Gems to add (and make sure you have them).``");
+            else
+            {
+                pPeer->gems -= give;
+                m.amount += static_cast<int>(give);
+                pPeer->mysql_update("gems", pPeer->gems);
+                on::SetBux(event);
+                on::ConsoleMessage(event.peer, std::format("You added {} Gems to the {}.", give, item.raw_name));
+            }
+        }
+        else if (button == "takegems" && (pPeer->user_id == world.owner || pPeer->role != PLAYER) && m.amount > 0)
+        {
+            pPeer->gems += m.amount;
+            on::ConsoleMessage(event.peer, std::format("You took back {} Gems.", m.amount));
+            m.amount = 0;
+            pPeer->mysql_update("gems", pPeer->gems);
+            on::SetBux(event);
+        }
+        persist(world.name, tile);
+    }
+
+    /* kosongkan tile lalu kabari semua client */
+    void clear_tile(ENetEvent &event, ::world &world, int index, bool foreground)
+    {
+        ::block &block = world.blocks[index];
+        const ::pos pos{ index % 100, index / 100 };
+        (foreground ? block.fg : block.bg) = 0;
+        block.hits[0] = block.hits[1] = 0;
+        block.state[2] &= S_TILE_LOCKED | S_PUBLIC;
+        block.state[3] &= ~S_VANISH;
+        std::erase_if(world.trees, [&pos](const ::tree &t) { return t.pos == pos; });
+        world.mark_block_locked(pos, block);
+        send_tile_update(event, ::gamePacket{ .id = block.fg, .punch = pos }, block, world);
+    }
+
+    /* satu pohon matang. hasilnya sama dengan dipukul */
+    bool harvest_one(ENetEvent &event, ::world &world)
+    {
+        for (int index = 0; index < static_cast<int>(world.blocks.size()); ++index)
+        {
+            const ::item &item = id_to_item(world.blocks[index].fg);
+            if (item.id == 0 || item.type != type::SEED) continue;
+
+            const ::pos pos{ index % 100, index / 100 };
+            const auto tree = std::ranges::find(world.trees, pos, &::tree::pos);
+            if (tree == world.trees.end() || ticks() - tree->tick < static_cast<u_int>(item.tick)) continue;
+            if (!world.can_break(world.owner, pos)) continue; // @note area lock milik orang lain
+
+            const int fruit = tree->fruit;
+            const short product = static_cast<short>(item.id - 1);
+            clear_tile(event, world, index, true);
+            add_drop(event, ::slot(product, RandomRange(1, fruit * 3)), pos.by_32(), world);
+            return true;
+        }
+        return false;
+    }
+
+    /* satu blok target. tanpa gems; seed/blok jatuh dengan peluang seperti dipukul */
+    bool break_one(ENetEvent &event, ::world &world, int target)
+    {
+        const ::item &item = id_to_item(target);
+        if (!breakable_target(item)) return false;
+        const bool foreground = item.type != type::BACKGROUND;
+
+        for (int index = 0; index < static_cast<int>(world.blocks.size()); ++index)
+        {
+            const ::block &block = world.blocks[index];
+            if (foreground ? block.fg != target : (block.bg != target || block.fg != 0)) continue;
+
+            const ::pos pos{ index % 100, index / 100 };
+            if (!world.can_break(world.owner, pos)) continue;
+
+            clear_tile(event, world, index, foreground);
+            if (item.cat & CAT_RETURN) add_drop(event, ::slot(item.id, 1), pos.by_32(), world);
+            else if (!(item.property & 04))
+            {
+                const bool farmable = item.rarity >= 24;
+                if (!RandomRange(0, farmable ? 2 : 4)) add_drop(event, ::slot(item.id + 1, 1), pos.by_32(), world);
+                else if (!RandomRange(0, farmable ? 4 : 8)) add_drop(event, ::slot(item.id, 1), pos.by_32(), world);
+            }
+            return true;
+        }
+        return false;
+    }
+}
+
+void machines::tick()
+{
+    using namespace std::chrono;
+    const long long now = duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
+
+    for (::world &world : worlds) // @note hanya world yang sedang dihuni
+    {
+        if (world.owner == 0 || world.blocks.empty()) continue;
+
+        ENetPeer *viewer{};
+        peers(world.name, PeerSearch::WORLD, [&viewer](ENetPeer *peer) { viewer = peer; });
+        if (viewer == nullptr) continue;
+        ENetEvent event{};
+        event.peer = viewer;
+
+        for (auto it = storage.lower_bound({world.name, 0}); it != storage.end() && it->first.first == world.name; ++it)
+        {
+            const int tile = it->first.second;
+            machine &m = it->second;
+            if (!m.active || m.amount <= 0 || tile < 0 || tile >= static_cast<int>(world.blocks.size())) continue;
+
+            const ::item &box = id_to_item(world.blocks[tile].fg);
+            if (!is_auto(box)) continue;
+
+            long long &due = next_action[it->first];
+            if (now < due) continue;
+            due = now + (is_heart(box) ? HEART_DELAY : MANIPULATOR_DELAY);
+            if (world.objects.size() + 8 >= MAX_WORLD_OBJECTS) continue; // @note drop penuh: tunggu, gems tidak terbuang
+
+            if (is_heart(box) ? harvest_one(event, world) : break_one(event, world, m.item))
+            {
+                --m.amount;
+                persist(world.name, tile);
+            }
+        }
+    }
 }

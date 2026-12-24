@@ -1328,6 +1328,57 @@ void add_drop(ENetEvent &event, ::slot im, ::pos pos, ::world &world) // @todo
     }, world);
 }
 
+/* gems di satu tile digabung jadi pecahan paling sedikit: 1000, 100, 50, 10, 1 */
+void add_gems(ENetEvent &event, int gems, const ::pos &pos, ::world &world)
+{
+    if (gems <= 0) return;
+    const ::pos tile = pos.by_32(true);
+    const auto here = [&tile](const ::object &o) { return o.id == 112 && o.pos.by_32(true) == tile; };
+
+    long long total = gems;
+    for (const ::object &object : world.objects)
+        if (here(object)) total += object.count;
+
+    std::vector<u_short> wanted{};
+    for (u_short value : {1000, 100, 50, 10, 1})
+        for (; total >= value && wanted.size() < MAX_WORLD_OBJECTS; total -= value)
+            wanted.emplace_back(value);
+
+    /* pecahan yang sudah tergeletak dipakai ulang, sisanya dihapus */
+    for (auto it = world.objects.begin(); it != world.objects.end(); )
+    {
+        if (!here(*it)) { ++it; continue; }
+        if (auto match = std::ranges::find(wanted, it->count); match != wanted.end())
+        {
+            wanted.erase(match);
+            ++it;
+            continue;
+        }
+        item_change_object(event, ::gamePacket{ .netid = 0, .uid = (int)0xffffffff, .id = static_cast<int>(it->uid) });
+        it = world.objects.erase(it);
+    }
+
+    int slot{};
+    for (const ::object &object : world.objects)
+        if (here(object)) ++slot;
+
+    for (u_short value : wanted)
+    {
+        if (world.objects.size() >= MAX_WORLD_OBJECTS) break;
+        const ::pos at{ tile.x * 32.0f + (slot % 3) * 9.0f, tile.y * 32.0f + ((slot / 3) % 3) * 9.0f }; // @note tidak menumpuk
+        ++slot;
+        ::object &it = world.objects.emplace_back(::object(112, value, at, ++world.last_object_uid));
+        item_change_object(event, ::gamePacket{
+            .netid = (int)0xffffffff,
+            .uid   = (int)it.uid,
+            .count = static_cast<float>(it.count),
+            .id    = it.id,
+            .pos   = at
+        });
+    }
+    world.dirty = true;
+}
+
 namespace
 {
     ::blob tile_update_blob(::world &world, gamePacket gamePacket, ::block &block)

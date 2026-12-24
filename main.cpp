@@ -65,8 +65,12 @@ int main()
     u_int last_autosave = ticks(); // @note in seconds
     while (!gSignal)
     {
-        while (enet_host_service(host, &event, 1000/*ms*/) > 0)
+        while (!gSignal && enet_host_service(host, &event, 100/*ms*/) > 0)
+        {
             eventType_pool[event.type](event);
+            machines::tick(); // @note juga saat server ramai paket
+        }
+        machines::tick();
 
         if (ticks() - last_autosave >= 30)
         {
