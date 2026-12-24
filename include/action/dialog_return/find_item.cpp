@@ -1,6 +1,6 @@
 #include "pch.hpp"
 
-#include "onVariant/SetClothing.hpp"
+#include "onVariant/ConsoleMessage.hpp"
 
 #include "find_item.hpp"
 
@@ -23,5 +23,11 @@ void find_item(ENetEvent& event, const ::hPipe &hPipe)
     }
     if (item_id < 1 || item_id >= static_cast<int>(items.size())) return;
 
-    modify_item_inventory(event, ::slot(static_cast<short>(item_id), 200));
+    if (item_id == 112) return; // @note gems bukan item backpack
+
+    const short id = static_cast<short>(item_id);
+    const int add = 200 - static_cast<int>(pPeer->have_slot(::slot(id, 0)));
+    if (add <= 0) return on::ConsoleMessage(event.peer, "`4That stack is already full.``");
+    modify_item_inventory(event, ::slot(id, add));
+    on::ConsoleMessage(event.peer, std::format("Added `w{} {}``.", add, id_to_item(id).raw_name));
 }

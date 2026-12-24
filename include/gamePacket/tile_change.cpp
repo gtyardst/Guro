@@ -55,21 +55,6 @@ namespace
         return -1;
     }
 
-    /* jumlah gem per blok menurut rarity. RandomRange(a, b) tidak termasuk b */
-    int gem_reward(int rarity)
-    {
-        if (rarity <= 0 || rarity >= 999) return 0;
-        const auto [max, chance] =
-            (rarity <= 10) ? std::pair{1, 10}  :
-            (rarity <= 25) ? std::pair{3, 70}  :
-            (rarity <= 40) ? std::pair{6, 69}  :
-            (rarity <= 50) ? std::pair{11, 59} :
-            (rarity <= 65) ? std::pair{15, 58} :
-            (rarity <= 80) ? std::pair{20, 57} : std::pair{25, 60};
-        if (RandomRange(0, 100) >= chance) return 0;
-        return RandomRange(1, max + 1);
-    }
-
     void drop_gems(ENetEvent &event, int gems, const ::pos &pos, ::world &world)
     {
         add_gems(event, gems, pos, world);
@@ -88,7 +73,10 @@ namespace
     void remote_fill(ENetEvent &event, ::world &world, const ::item &item, const ::pos &start, const ::pos &standing, int machine_tile)
     {
         ::peer *pPeer = static_cast<::peer*>(event.peer->data);
-        const int want = std::min<int>(pPeer->remote_per_tap, machines::stored(world, machine_tile));
+        /* Developer bebas mengatur; role lain mengikuti alat di tangan (Rayman's Fist = 3 tile) */
+        const int reach = pPeer->role == role::DEVELOPER ? pPeer->remote_per_tap :
+            pPeer->clothing[clothing::HAND] == 5480 ? 3 : 1;
+        const int want = std::min<int>(reach, machines::stored(world, machine_tile));
         const int step = pPeer->facing_left ? -1 : 1;
         const bool background = item.type == type::BACKGROUND;
         int placed{};

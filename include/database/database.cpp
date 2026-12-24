@@ -96,6 +96,8 @@ void mysql_gateway::integrity()
     if (!column_found("peer", "hair_color")) alter_table("peer", "hair_color INT UNSIGNED DEFAULT 4294967040");
     if (!column_found("box_entry", "created")) alter_table("box_entry", "created BIGINT DEFAULT 0");
     if (!column_found("peer", "role")) alter_table("peer", "role TINYINT UNSIGNED DEFAULT 0");
+    if (!column_found("peer", "title125")) alter_table("peer", "title125 TINYINT DEFAULT 1");
+    if (!column_found("world", "nuked")) alter_table("world", "nuked TINYINT DEFAULT 0");
 
     if (!column_found("world", "is_public")) alter_table("world", "is_public TINYINT DEFAULT 0");
     if (!column_found("world", "lock_state")) alter_table("world", "lock_state TINYINT UNSIGNED DEFAULT 0");

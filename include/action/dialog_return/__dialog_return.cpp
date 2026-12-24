@@ -16,6 +16,7 @@
 #include "socialportal.hpp"
 #include "friends.hpp"
 #include "megaphone.hpp"
+#include "title_edit.hpp"
 #include "tools/boxes.hpp"
 #include "tools/machines.hpp"
 
@@ -23,6 +24,7 @@
 
 std::unordered_map<std::string, std::function<void(ENetEvent &, const ::hPipe &)>> dialog_return_pool
 {
+    {"title_edit", std::bind(&title_edit, std::placeholders::_1, std::placeholders::_2)},
     {"popup", std::bind(&popup, std::placeholders::_1, std::placeholders::_2)},
     {"sendpm_dialog", std::bind(&sendpm_dialog, std::placeholders::_1, std::placeholders::_2)},
 

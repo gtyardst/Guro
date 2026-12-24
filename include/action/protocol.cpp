@@ -1,6 +1,7 @@
 #include "pch.hpp"
 #include "tools/whitelist.hpp"
 #include "tools/ban.hpp"
+#include "tools/login_ticket.hpp"
 #include "https/server_data.hpp"
 
 #include "protocol.hpp"
@@ -65,7 +66,7 @@ void action::protocol(ENetEvent& event, const std::string& header)
     send_varlist(event.peer, {
         "OnSendToServer", 
         (signed)gServer_data.port, 
-        0, 
+        login_ticket::issue(pPeer->user_id, ban::ip_of(event.peer)), 
         pPeer->user_id, 
         std::format("{}|0|0", gServer_data.server), // @todo UUIDToken
         1, 

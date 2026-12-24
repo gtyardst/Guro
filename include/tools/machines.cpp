@@ -60,6 +60,33 @@ namespace
 
     int capacity(const ::item &item) { return (is_gaia(item) || is_tesseract(item)) ? 1500 : 5000; }
 
+    enum class status { NORMAL, NO_STOCK, LOW, FULL };
+
+    status status_of(const ::item &box, const machine &m, const ::world &world)
+    {
+        if (machines::is_auto(box))
+        {
+            if (m.amount <= 0) return status::NO_STOCK;
+            if (m.amount >= MAX_FUEL || world.objects.size() + 8 >= MAX_WORLD_OBJECTS) return status::FULL; // @note drop penuh
+            return m.amount <= 100 ? status::LOW : status::NORMAL;
+        }
+        if (m.item == 0) return status::NORMAL; // @note belum dipakai
+        if (m.amount <= 0) return status::NO_STOCK;
+        if (m.amount >= capacity(box)) return status::FULL;
+        return m.amount <= capacity(box) / 10 ? status::LOW : status::NORMAL;
+    }
+
+    std::string status_text(const ::item &box, const machine &m, const ::world &world)
+    {
+        switch (status_of(box, m, world))
+        {
+            case status::NO_STOCK: return "Status: `4NO STOCK``";
+            case status::LOW:      return "Status: `9RUNNING LOW``";
+            case status::FULL:     return "Status: `2FULL``";
+            default:               return "Status: `wOK``";
+        }
+    }
+
     /* boleh ditampung mesin ini? */
     bool accepts(const ::item &box, const ::item &content)
     {
@@ -259,6 +286,7 @@ void machines::open(ENetEvent &event, ::world &world, const ::pos &pos, const ::
 
     dialog.add_label_with_icon("small", std::format("`2{}``", id_to_item(m.item).raw_name), m.item)
         .add_textbox(std::format("Stored: `w{}`` / {}", m.amount, capacity(item)))
+        .add_textbox(status_text(item, m, world))
         .add_checkbox("active", "Collecting is ON", m.active)
         .add_spacer("small");
     if (m.amount > 0) dialog.add_button("retrieve", "`4Retrieve Items``");
@@ -268,9 +296,12 @@ void machines::open(ENetEvent &event, ::world &world, const ::pos &pos, const ::
     {
         const ::peer *pPeer = static_cast<::peer*>(event.peer->data);
         dialog.add_spacer("small")
-            .add_smalltext("Remote fills empty tiles in one row, in the direction you face.")
-            .add_text_input("per_tap", "Blocks per tap (1-100)", pPeer->remote_per_tap, 3)
-            .add_button("remote", "`9Get Remote``");
+            .add_smalltext("Remote fills empty tiles in one row, in the direction you face.");
+        if (pPeer->role == role::DEVELOPER)
+            dialog.add_text_input("per_tap", "Blocks per tap (1-100)", pPeer->remote_per_tap, 3);
+        else
+            dialog.add_smalltext("Tiles per tap follow your tool (Rayman's Fist: 3, others: 1).");
+        dialog.add_button("remote", "`9Get Remote``");
     }
     send_varlist(event.peer, { "OnDialogRequest", dialog.end_dialog("machine", "Close", "OK") });
 }
@@ -300,7 +331,7 @@ void machines::dialog(ENetEvent &event, const ::hPipe &hPipe)
     if (world->owner == 0) return;
     if (is_auto(item)) return dialog_auto(event, *world, pos, item, hPipe);
 
-    if (const std::string per_tap = hPipe["per_tap"]; !per_tap.empty())
+    if (const std::string per_tap = hPipe["per_tap"]; !per_tap.empty() && pPeer->role == role::DEVELOPER)
         pPeer->remote_per_tap = static_cast<short>(std::clamp(atoi(per_tap.c_str()), 1, 100));
 
     machine &m = storage[{world->name, tile}];
@@ -413,10 +444,14 @@ namespace
             return;
         }
 
-        if (is_manipulator(item))
+        dialog.add_textbox(status_text(item, m, world));
+        if (m.item != 0) dialog.add_label_with_icon("small", std::format("Target: `2{}``", id_to_item(m.item).raw_name), m.item);
+        if (is_manipulator(item)) dialog.add_item_picker("target", "`wChoose Target Block``", "Choose the block to break!");
+        else
         {
-            if (m.item != 0) dialog.add_label_with_icon("small", std::format("Target: `2{}``", id_to_item(m.item).raw_name), m.item);
-            dialog.add_item_picker("target", "`wChoose Target Block``", "Choose the block to break!");
+            dialog.add_item_picker("target", "`wChoose Target Seed``", "Choose the seed to harvest!");
+            if (m.item != 0) dialog.add_button("alltrees", "Harvest All Trees");
+            else dialog.add_smalltext("No seed chosen: all grown trees are harvested.");
         }
         dialog.add_textbox(std::format("Gems inside: `w{}``  (you have {})", m.amount, pPeer->gems))
             .add_checkbox("active", "Machine is ON", m.active)
@@ -438,12 +473,15 @@ namespace
 
         const std::string button = hPipe["buttonClicked"];
         const int target = atoi(hPipe["target"].c_str());
-        if (target > 0 && is_manipulator(item))
+        if (target > 0 || button == "alltrees")
         {
-            if (target >= static_cast<int>(items.size()) || !breakable_target(id_to_item(target)))
-                on::ConsoleMessage(event.peer, "`4This machine can't break that.``");
-            else m.item = target;
+            const bool valid = target > 0 && target < static_cast<int>(items.size()) &&
+                (is_manipulator(item) ? breakable_target(id_to_item(target)) : id_to_item(target).type == type::SEED);
+            if (button == "alltrees" && is_heart(item)) m.item = 0;
+            else if (valid) m.item = target;
+            else on::ConsoleMessage(event.peer, "`4This machine can't use that item.``");
             persist(world.name, tile);
+            refresh(event, world, tile);
             open_auto(event, world, pos, item);
             return;
         }
@@ -471,6 +509,7 @@ namespace
             on::SetBux(event);
         }
         persist(world.name, tile);
+        refresh(event, world, tile);
     }
 
     /* kosongkan tile lalu kabari semua client */
@@ -488,12 +527,13 @@ namespace
     }
 
     /* satu pohon matang. hasilnya sama dengan dipukul */
-    bool harvest_one(ENetEvent &event, ::world &world)
+    bool harvest_one(ENetEvent &event, ::world &world, int target)
     {
         for (int index = 0; index < static_cast<int>(world.blocks.size()); ++index)
         {
             const ::item &item = id_to_item(world.blocks[index].fg);
             if (item.id == 0 || item.type != type::SEED) continue;
+            if (target != 0 && item.id != target) continue;
 
             const ::pos pos{ index % 100, index / 100 };
             const auto tree = std::ranges::find(world.trees, pos, &::tree::pos);
@@ -509,7 +549,7 @@ namespace
         return false;
     }
 
-    /* satu blok target. tanpa gems; seed/blok jatuh dengan peluang seperti dipukul */
+    /* satu blok target. gems, seed, dan blok jatuh dengan peluang seperti dipukul */
     bool break_one(ENetEvent &event, ::world &world, int target)
     {
         const ::item &item = id_to_item(target);
@@ -526,8 +566,10 @@ namespace
 
             clear_tile(event, world, index, foreground);
             if (item.cat & CAT_RETURN) add_drop(event, ::slot(item.id, 1), pos.by_32(), world);
-            else if (!(item.property & 04))
+            else
             {
+                add_gems(event, gem_reward(item.rarity), pos.by_32(), world);
+                if (item.property & 04) return true; // @note tidak pernah menjatuhkan seed
                 const bool farmable = item.rarity >= 24;
                 if (!RandomRange(0, farmable ? 2 : 4)) add_drop(event, ::slot(item.id + 1, 1), pos.by_32(), world);
                 else if (!RandomRange(0, farmable ? 4 : 8)) add_drop(event, ::slot(item.id, 1), pos.by_32(), world);
@@ -538,10 +580,49 @@ namespace
     }
 }
 
+/* kedip warna pada mesin: merah = No Stock, kuning = mau habis, hijau = Full. tidak disimpan */
+static void blink(long long now)
+{
+    static long long due{};
+    static bool lit{};
+    if (now < due) return;
+    due = now + 900;
+    lit = !lit;
+
+    for (::world &world : worlds)
+    {
+        bool inside{};
+        peers(world.name, PeerSearch::WORLD, [&inside](ENetPeer *) { inside = true; });
+        if (!inside || world.blocks.empty()) continue;
+
+        for (auto it = storage.lower_bound({world.name, 0}); it != storage.end() && it->first.first == world.name; ++it)
+        {
+            const int tile = it->first.second;
+            if (tile < 0 || tile >= static_cast<int>(world.blocks.size())) continue;
+            ::block &block = world.blocks[tile];
+            const ::item &box = id_to_item(block.fg);
+            if (!machines::is_sucker(box) && !machines::is_auto(box)) continue;
+
+            const status state = status_of(box, it->second, world);
+            if (state == status::NORMAL) continue;
+
+            const u_char original = block.state[3];
+            const bool dirty = world.dirty;
+            if (lit)
+                block.state[3] = (original & ~S_VANISH) |
+                    (state == status::NO_STOCK ? S_RED : state == status::LOW ? S_YELLOW : S_GREEN);
+            broadcast_tile_update(world, ::gamePacket{ .id = block.fg, .punch = ::pos{ tile % 100, tile / 100 } }, block);
+            block.state[3] = original;
+            world.dirty = dirty;
+        }
+    }
+}
+
 void machines::tick()
 {
     using namespace std::chrono;
     const long long now = duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
+    blink(now);
 
     for (::world &world : worlds) // @note hanya world yang sedang dihuni
     {
@@ -567,7 +648,7 @@ void machines::tick()
             due = now + (is_heart(box) ? HEART_DELAY : MANIPULATOR_DELAY);
             if (world.objects.size() + 8 >= MAX_WORLD_OBJECTS) continue; // @note drop penuh: tunggu, gems tidak terbuang
 
-            if (is_heart(box) ? harvest_one(event, world) : break_one(event, world, m.item))
+            if (is_heart(box) ? harvest_one(event, world, m.item) : break_one(event, world, m.item))
             {
                 --m.amount;
                 persist(world.name, tile);

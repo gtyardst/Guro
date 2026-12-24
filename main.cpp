@@ -7,6 +7,7 @@
 #include "include/tools/boxes.hpp"
 #include "include/tools/provider.hpp"
 #include "include/tools/machines.hpp"
+#include "include/tools/effects.hpp"
 #include "include/pch.hpp"
 #include "include/eventType/_eventType.hpp"
 
@@ -69,8 +70,10 @@ int main()
         {
             eventType_pool[event.type](event);
             machines::tick(); // @note juga saat server ramai paket
+            effects::tick();
         }
         machines::tick();
+        effects::tick();
 
         if (ticks() - last_autosave >= 30)
         {

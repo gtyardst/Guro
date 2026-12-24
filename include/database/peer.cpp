@@ -102,6 +102,7 @@ void peer::mysql_select_all(bool by_user_id)
     this->role = (u_char)this->mysql_select<signed>("role", "", by_user_id);
     const u_int saved_hair = this->mysql_select<unsigned>("hair_color", "", by_user_id);
     if (saved_hair != 0u && saved_hair != 0x00ffffffu) this->hair_color = saved_hair | 0x000000ffu; // @note alpha selalu ff // @note 0x00ffffff = default lama (kuning)
+    this->title_125 = this->mysql_select<signed>("title125", "", by_user_id) != 0;
     auto inventory   = this->mysql_select<::blob>("inventory", "", by_user_id);
 
     this->slots.clear();
@@ -152,12 +153,14 @@ void peer::mysql_update_all()
 {
     if (this->growid.empty()) return;
 
-    ::hStmt hStmt{ "UPDATE peer SET inventory = ?, gems = ?, level = ?, xp = ?, wl_storage = ?, skin_color = ?, role = ?, hair_color = ? WHERE growid = ?" };
+    ::hStmt hStmt{ "UPDATE peer SET inventory = ?, gems = ?, level = ?, xp = ?, wl_storage = ?, skin_color = ?, role = ?, hair_color = ?, title125 = ? WHERE growid = ?" };
     const ::blob inventory = this->serialize_inventory();
     const int level_value = this->level[0], xp_value = this->level[1];
     const int role_value = this->role;
 
-    MYSQL_BIND params[9] = {
+    const int title_value = this->title_125;
+
+    MYSQL_BIND params[10] = {
         make_bind_in(inventory),
         make_bind_in(this->gems),
         make_bind_in(level_value),
@@ -166,6 +169,7 @@ void peer::mysql_update_all()
         make_bind_in(this->skin_color),
         make_bind_in(role_value),
         make_bind_in(this->hair_color),
+        make_bind_in(title_value),
         make_bind_in(this->growid)
     };
     hStmt.bind_param(params);
@@ -256,12 +260,12 @@ void peer::add_xp(ENetEvent &event, u_short value)
 {
     if (value == 0) return;
     this->dirty = true;
-    u_short &lvl = this->level.front();
-    u_short &xp = this->level.back() += value; // @note factor the new xp amount
+    u_int &lvl = this->level.front();
+    u_int &xp = this->level.back() += value; // @note factor the new xp amount
 
     for (; lvl < 125; )
     {
-        u_short xp_formula = 50 * (lvl * lvl + 2); // @author https://www.growtopiagame.com/forums/member/553046-kasete
+        const u_int xp_formula = 50 * (lvl * lvl + 2); // @author https://www.growtopiagame.com/forums/member/553046-kasete
         if (xp < xp_formula) break;
 
         xp -= xp_formula;

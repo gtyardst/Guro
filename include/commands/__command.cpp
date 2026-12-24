@@ -23,6 +23,7 @@
 #include "weather.hpp"
 #include "ghost.hpp"
 #include "wear.hpp"
+#include "dev.hpp"
 
 #include "__command.hpp"
 
@@ -33,11 +34,12 @@ void help_return(ENetEvent& event, const std::string_view text)
 {
     ::peer *pPeer = static_cast<::peer*>(event.peer->data);
     const std::set<std::string_view> staff_only{ "/1hit", "/banip", "/check", "/find", "/resetworld", "/unbanip" };
+    const std::set<std::string_view> developer_only{ "/setrole", "/tumbuh", "/setgems", "/setlevels", "/setxp", "/nuke", "/give", "/drop" };
 
     std::set<std::string_view> normal{}, staff{}; // @note std::set = otomatis urut A-Z
     for (const auto &[name, fn] : cmd_pool)
     {
-        if (name == "/setrole") { if (pPeer->role == role::DEVELOPER) staff.emplace(name); }
+        if (developer_only.contains(name)) { if (pPeer->role == role::DEVELOPER) staff.emplace(name); }
         else if (staff_only.contains(name)) { if (pPeer->role != role::PLAYER) staff.emplace(name); }
         else normal.emplace(name);
     }
@@ -80,6 +82,8 @@ const std::unordered_map<std::string_view, void(*)(ENetEvent&, std::string_view)
     {"/weather", weather},
     {"/ghost", ghost},
     {"/wear", wear},
+    {"/tumbuh", tumbuh}, {"/setgems", setgems}, {"/setlevels", setlevels}, {"/setxp", setxp},
+    {"/nuke", nuke}, {"/give", give}, {"/drop", drop_cmd},
     {"/wave", on::Action}, {"/dance", on::Action}, {"/love", on::Action}, {"/sleep", on::Action}, {"/facepalm", on::Action}, {"/fp", on::Action}, 
     {"/smh", on::Action}, {"/yes", on::Action}, {"/no", on::Action}, {"/omg", on::Action}, {"/idk", on::Action}, {"/shrug", on::Action}, 
     {"/furious", on::Action}, {"/rolleyes", on::Action}, {"/foldarms", on::Action}, {"/fa", on::Action}, {"/stubborn", on::Action}, {"/fold", on::Action}, 

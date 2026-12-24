@@ -1005,6 +1005,7 @@ void world::mysql_select_all()
     this->tempo = this->mysql_select<int>("tempo");
     if (this->tempo < 1) this->tempo = 100;
     this->world_timer = static_cast<u_int>(std::max(this->mysql_select<int>("world_timer"), 0));
+    this->nuked = this->mysql_select<int>("nuked") != 0;
     {
         ::blob blob = this->mysql_select<::blob>("access_list");
         decode_int_list(blob, this->access);
@@ -1111,6 +1112,7 @@ void world::save()
     if (this->name.empty() || this->blocks.empty()) return;
 
     this->mysql_update("owner", this->owner);
+    this->mysql_update("nuked", static_cast<int>(this->nuked));
     this->mysql_update("weather", this->weather_id);
     this->mysql_update("is_public", static_cast<int>(this->is_public));
     this->mysql_update("lock_state", static_cast<int>(this->lock_state));
@@ -1326,6 +1328,21 @@ void add_drop(ENetEvent &event, ::slot im, ::pos pos, ::world &world) // @todo
         pos.x + RandomRange(0, 16),
         pos.y + RandomRange(0, 16)
     }, world);
+}
+
+/* jumlah gem per blok menurut rarity. RandomRange(a, b) tidak termasuk b */
+int gem_reward(int rarity)
+{
+    if (rarity <= 0 || rarity >= 999) return 0;
+    const auto [max, chance] =
+        (rarity <= 10) ? std::pair{1, 10}  :
+        (rarity <= 25) ? std::pair{3, 70}  :
+        (rarity <= 40) ? std::pair{6, 69}  :
+        (rarity <= 50) ? std::pair{11, 59} :
+        (rarity <= 65) ? std::pair{15, 58} :
+        (rarity <= 80) ? std::pair{20, 57} : std::pair{25, 60};
+    if (RandomRange(0, 100) >= chance) return 0;
+    return RandomRange(1, max + 1);
 }
 
 /* gems di satu tile digabung jadi pecahan paling sedikit: 1000, 100, 50, 10, 1 */

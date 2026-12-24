@@ -60,6 +60,11 @@ void receive(ENetEvent& event)
             }
             else action = std::format("{}|{}", pipes[0ull], pipes[1ull]);
 
+            /* sebelum login hanya boleh login; sesudah login tidak boleh login ulang di sambungan yang sama */
+            const ::peer *sender = static_cast<::peer*>(event.peer->data);
+            const bool is_login = action == "protocol" || action == "tankIDName";
+            if (!sender || (is_login ? sender->logged_in : (!sender->logged_in && action != "action|quit"))) break;
+
             if (const auto i = action_pool.find(action); i != action_pool.end())
                 i->second(event, header);
             break;
@@ -67,6 +72,7 @@ void receive(ENetEvent& event)
         case 4: 
         {
             if (event.packet->dataLength < sizeof(::gamePacket)) break;
+            if (!event.peer->data || !static_cast<::peer*>(event.peer->data)->logged_in) break;
 
             ::gamePacket gamePacket = make_gamePacket(event.packet->data);
             gamePacket.size = event.packet->dataLength - sizeof(::gamePacket); // @todo did i do this right? or check for flag ::EXTENDED

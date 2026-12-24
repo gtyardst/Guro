@@ -35,6 +35,7 @@ void resetworld(ENetEvent& event, const std::string_view text)
     world->world_timer = 0;
     world->weather_id = 0;
     world->weather = {};
+    world->nuked = false;
     world->tile_locks.clear();
     world->tile_lock_map.clear();
     world->last_object_uid = 0;

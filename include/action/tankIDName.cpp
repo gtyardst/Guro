@@ -4,6 +4,8 @@
 
 #include "automate/holiday.hpp"
 #include "tools/ban.hpp"
+#include "tools/login_ticket.hpp"
+#include "tools/terminal.hpp"
 
 #include "tankIDName.hpp"
 
@@ -57,10 +59,12 @@ void action::tankIDName(ENetEvent& event, const std::string& header)
 
     /* @todo instead of setting these values we should check if there valid from SQL.*/
     std::string protocol{};
-    for (std::size_t i = 0; i < pipes.size(); ++i)
+    int token{};
+    for (std::size_t i = 0; i + 1 < pipes.size(); ++i)
     {
         if      (pipes[i] == "tankIDName") pPeer->growid = pipes[i+1];
         else if (pipes[i] == "tankIDPass") pPeer->password = pipes[i+1];
+        else if (pipes[i] == "token")      token = std::atoi(pipes[i+1].c_str());
         else if (pipes[i] == "protocol")   protocol = pipes[i+1];
         else if (pipes[i] == "country")    pPeer->country = pipes[i+1];
         else if (pipes[i] == "user")       pPeer->user_id = std::atoi(pipes[i+1].c_str());
@@ -87,6 +91,14 @@ void action::tankIDName(ENetEvent& event, const std::string& header)
 
     if (ban::is_ip_banned(ban::ip_of(event.peer)))
     {
+        send_gameMessage(event.peer, {.message = "action|logon_fail\n"});
+        return;
+    }
+
+    /* tanpa tiket, uid dari client bisa dipalsukan untuk masuk ke akun siapa pun */
+    if (pPeer->user_id > 0 && !login_ticket::valid(pPeer->user_id, token, ban::ip_of(event.peer)))
+    {
+        print(std::format("login ditolak: tiket uid {} tidak cocok", pPeer->user_id).c_str());
         send_gameMessage(event.peer, {.message = "action|logon_fail\n"});
         return;
     }
@@ -121,7 +133,7 @@ void action::tankIDName(ENetEvent& event, const std::string& header)
     /* v5.62 - Thanksgiving Week */
     send_varlist(event.peer, {
         "OnSuperMainStartAcceptLogonHrdxs47254722215a",
-        1849942333u, // @note items.dat
+        im_hash, // @note items.dat
         "ubistatic-a.akamaihd.net",
         "0098/181220260/cache/",
         "cc.cz.madkite.freedom org.aqua.gg idv.aqua.bulldog com.cih.gamecih2 com.cih.gamecih com.cih.game_cih cn.maocai.gamekiller com.gmd.speedtime org.dax.attack com.x0.strai.frep com.x0.strai.free org.cheatengine.cegui org.sbtools.gamehack com.skgames.traffikrider org.sbtoods.gamehaca com.skype.ralder org.cheatengine.cegui.xx.multi1458919170111 com.prohiro.macro me.autotouch.autotouch com.cygery.repetitouch.free com.cygery.repetitouch.pro com.proziro.zacro com.slash.gamebuster",

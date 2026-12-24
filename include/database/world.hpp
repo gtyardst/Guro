@@ -180,6 +180,7 @@ public:
     std::vector<int> access{}; // @note {user_id} @credit https://www.growtopiagame.com/forums/member/440629-yeldyt
     std::vector<int> access_offers{}; // @note {user_id} pending offers for the world lock
 
+    bool nuked{}; // @note hanya Developer & Moderator yang boleh masuk
     bool is_public{}; // @note checks if world is public to break/place
     u_char lock_state{0x00}; // @note uses lock_state::
     u_int minimum_entry_level{1}; // @note minimal level required to enter a world
@@ -265,6 +266,7 @@ extern void remove_object(ENetEvent& event, signed uid);
 extern int  add_object(ENetEvent& event, ::slot slot, const ::pos &pos, ::world &world);
 
 extern void add_drop(ENetEvent &event, ::slot im, ::pos pos, ::world &world);
+extern int  gem_reward(int rarity);
 extern void add_gems(ENetEvent &event, int gems, const ::pos &pos, ::world &world);
 
 extern void send_tile_update(ENetEvent &event, gamePacket s, ::block &b, ::world &world);

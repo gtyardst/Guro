@@ -41,6 +41,16 @@ void popup(ENetEvent& event, const ::hPipe &hPipe)
 {
     ::peer *pPeer = static_cast<::peer*>(event.peer->data);
 
+    if (hPipe["buttonClicked"] == "title_edit")
+    {
+        ::create_dialog dialog{};
+        dialog.set_default_color("`o").add_label("big", "`wSelect Title:``");
+        if (pPeer->level[0] >= 125) dialog.add_checkbox("title125", "Level 125", pPeer->title_125);
+        else dialog.add_textbox("Reach level 125 to unlock a title.");
+        send_varlist(event.peer, { "OnDialogRequest", dialog.end_dialog("title_edit", "Cancel", "OK") });
+        return;
+    }
+
     if (hPipe["buttonClicked"] == "my_worlds")
     {
         auto section = [](const auto &range) 

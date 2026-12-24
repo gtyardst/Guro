@@ -18,6 +18,7 @@ const ::item &id_to_item(u_short id) noexcept // @note std::out_of_range is hand
 
 
 std::vector<u_char> im_data(sizeof(::gamePacket)/*inital packet*/, 0x00);
+u_int im_hash{};
 
 template<typename T>
 void shift_pos(const std::vector<u_char> &data, u_int &pos, T &value) noexcept // @note std::out_of_range is handled
@@ -65,6 +66,7 @@ void decode_items_dat()
     }).data();
     
     u_int pos = im_data.size(); // @note sizeof(::gamePacket)
+    const u_int file_start = pos;
     im_data.resize(pos + size); // @note resize to fit binary data
     if (file.good())
     {
@@ -233,5 +235,10 @@ void decode_items_dat()
         
         items.emplace_back(item);
     }
-    print("items.dat parsed successfully!");
+    /* dihitung dari byte yang benar-benar dikirim (audio .mp3 sudah diubah di atas) */
+    im_hash = 0x55555555u;
+    for (std::size_t i = file_start; i < im_data.size(); ++i)
+        im_hash = (im_hash >> 27) + (im_hash << 5) + im_data[i];
+
+    print(std::format("items.dat parsed successfully! hash: {}", im_hash).c_str());
 }

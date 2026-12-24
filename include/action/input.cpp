@@ -40,7 +40,10 @@ void action::input(ENetEvent& event, const std::string& header)
         command = command.substr(0, command.find(' '));
 
         if (auto it = cmd_pool.find(command); it != cmd_pool.end())
-            it->second(event, std::move(text));
+        {
+            try { it->second(event, text); } // @note argumen kosong tidak boleh mematikan server
+            catch (const std::exception &) { on::ConsoleMessage(event.peer, "`4Wrong command usage.``"); }
+        }
         else unknown_command(event);
     }
     else 

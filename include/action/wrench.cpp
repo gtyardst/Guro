@@ -21,7 +21,7 @@ void action::wrench(ENetEvent& event, const std::string& header)
             ::peer *pOthers = static_cast<::peer*>(peer->data);
             if (pOthers->netid == netid)
             {
-                u_short lvl = pOthers->level.front();
+                u_int lvl = pOthers->level.front();
                 /* wrench yourself */
                 if (pOthers->user_id == pPeer->user_id)
                 {

@@ -11,6 +11,7 @@
 #include "onVariant/CountryState.hpp"
 #include "onVariant/ConsoleMessage.hpp"
 #include "onVariant/TradeStatus.hpp"
+#include "onVariant/RequestWorldSelectMenu.hpp"
 #include "tools/time.hpp"
 
 #include "join_request.hpp"
@@ -56,6 +57,8 @@ void action::join_request(ENetEvent& event, const std::string &header, const std
             it = worlds.emplace(worlds.end(), name);
             
         ::world &world = *it;
+        if (world.nuked && pPeer->role == role::PLAYER)
+            throw std::runtime_error("`4That world has been nuked.``");
         if (pPeer->level.front() < world.minimum_entry_level &&
             world.owner != pPeer->user_id &&
             !pPeer->role &&
@@ -131,6 +134,12 @@ void action::join_request(ENetEvent& event, const std::string &header, const std
         world_lock_message(event, world);
         ++world.visitors;
         on::CountryState(event);
+        peers(world.name, PeerSearch::WORLD, [&](ENetPeer *peer)
+        {
+            const ::peer *pOthers = static_cast<::peer*>(peer->data);
+            if (pOthers->user_id != pPeer->user_id && has_title_125(*pOthers))
+                send_varlist(event.peer, { "OnCountryState", pOthers->country + "|maxLevel" }, pOthers->netid);
+        });
 
         send_varlist(event.peer, {
             "OnSetFeatureEnableFlags",
@@ -147,6 +156,8 @@ void action::join_request(ENetEvent& event, const std::string &header, const std
     {
         on::ConsoleMessage(event.peer, exc.what()); // @note tell the player why
         send_varlist(event.peer, { "OnFailedToEnterWorld" });
+        if (static_cast<::peer*>(event.peer->data)->netid == 0 && !world_name.empty())
+            on::RequestWorldSelectMenu(event); // @note masuk lewat pintu lalu ditolak
         return;
     }
 }
