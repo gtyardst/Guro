@@ -7,6 +7,7 @@
 #include "tools/provider.hpp"
 #include "tools/machines.hpp"
 #include "tools/vending.hpp"
+#include "tools/create_dialog.hpp"
 
 #include "resetworld.hpp"
 
@@ -21,7 +22,31 @@ void resetworld(ENetEvent& event, const std::string_view text)
     }
     if (pPeer->netid == 0) return;
 
+    send_varlist(event.peer, {
+        "OnDialogRequest",
+        ::create_dialog()
+            .set_default_color("`o")
+            .add_label_with_icon("big", "`4Reset World``", 18)
+            .add_textbox(std::format("Semua blok, lock, isi mesin, dan vending di `w{}`` akan `4dihapus permanen``.", pPeer->recent_worlds.back()))
+            .embed_data("world", pPeer->recent_worlds.back())
+            .add_button("reset_yes", "`4Ya, hapus world ini``")
+            .end_dialog("resetworld", "Batal", "")
+    });
+}
+
+void resetworld_confirm(ENetEvent& event, const ::hPipe &hPipe)
+{
+    ::peer *pPeer = static_cast<::peer*>(event.peer->data);
+
+    if (pPeer->role == PLAYER || pPeer->netid == 0) return; // @note dicek ulang, paket dialog bisa dipalsukan
+    if (hPipe["buttonClicked"] != "reset_yes") return;
+
     const std::string name = pPeer->recent_worlds.back();
+    if (hPipe["world"] != name)
+    {
+        send_gameMessage(event.peer, {.message = "action|log\nmsg|`4Kamu sudah pindah world, reset dibatalkan.``"});
+        return;
+    }
     auto world = std::ranges::find(worlds, name, &::world::name);
     if (world == worlds.end()) return;
 

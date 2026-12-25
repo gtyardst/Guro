@@ -1,4 +1,5 @@
 #include "pch.hpp"
+#include "tools/password.hpp"
 #include "items.hpp"
 #include "world.hpp"
 #include "onVariant/SetClothing.hpp"
@@ -185,9 +186,17 @@ bool peer::load(const std::string &growid, const std::string password)
         return false;
     }
     this->mysql_select_all(false);
-    if (password.empty() || this->password != password)
+    if (!password::verify(password, this->password))
     {
         return false;
+    }
+    if (!password::is_hash(this->password)) // @note akun lama: ganti teks asli dengan hash saat login berhasil
+    {
+        if (const std::string hashed = password::hash(password); !hashed.empty())
+        {
+            this->mysql_update("password", hashed);
+            this->password = hashed;
+        }
     }
     return true;
 }
@@ -206,8 +215,11 @@ bool peer::create_account(const std::string &growid, const std::string &password
     {
         return false;
     }
+    const std::string hashed = password::hash(password);
+    if (hashed.empty()) return false;
+
     this->mysql_insert("growid", growid);
-    this->mysql_update("password", password);
+    this->mysql_update("password", hashed);
 
     this->slots.resize(3ull); // @note default starter items
     this->slots[0ull] = ::slot{18, 1};   // @note fist

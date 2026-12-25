@@ -47,7 +47,10 @@ void receive(ENetEvent& event)
                 reinterpret_cast<const char*>(event.packet->data + 4), 
                 event.packet->dataLength - 4 - sizeof('\0')
             };
-            print(header.c_str());
+            /* paket login berisi password, jangan ditulis ke log */
+            if (header.find("tankIDPass") != std::string::npos || header.find("ltoken") != std::string::npos)
+                print("[login] paket login diterima");
+            else print(header.c_str());
             
             for (char &c : header) if (c == '\n') c = '|';
             const std::vector<std::string> pipes = readch(header, '|');

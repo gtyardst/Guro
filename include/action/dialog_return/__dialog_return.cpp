@@ -18,6 +18,7 @@
 #include "megaphone.hpp"
 #include "title_edit.hpp"
 #include "tools/boxes.hpp"
+#include "commands/resetworld.hpp"
 #include "tools/machines.hpp"
 #include "tools/vending.hpp"
 #include "tools/world_tools.hpp"
@@ -52,6 +53,7 @@ std::unordered_map<std::string, std::function<void(ENetEvent &, const ::hPipe &)
     {"world_swap", std::bind(&world_tools::swap_dialog, std::placeholders::_1, std::placeholders::_2)},
     {"punish", std::bind(&moderation::punish_dialog, std::placeholders::_1, std::placeholders::_2)},
     {"machine", std::bind(&machines::dialog, std::placeholders::_1, std::placeholders::_2)},
+    {"resetworld", std::bind(&resetworld_confirm, std::placeholders::_1, std::placeholders::_2)},
     {"box", std::bind(&boxes::dialog, std::placeholders::_1, std::placeholders::_2)},
     {"megaphone", std::bind(&megaphone, std::placeholders::_1, std::placeholders::_2)}
 };

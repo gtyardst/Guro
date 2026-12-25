@@ -22,7 +22,7 @@ void mysql_gateway::create_table_if_not_exist()
         "CREATE TABLE IF NOT EXISTS peer ("
         "uid INT AUTO_INCREMENT PRIMARY KEY,"
         "growid VARCHAR(18) UNIQUE,"
-        "password VARCHAR(18),"
+        "password VARCHAR(128),"
         "created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,"
         "inventory BLOB,"
         "gems BIGINT DEFAULT 0,"
@@ -89,6 +89,13 @@ int mysql_gateway::alter_table(const std::string &table, const std::string &colu
 /* @note i use this for new columns. this could be removed once i 100% copy rgt. */
 void mysql_gateway::integrity()
 {
+    /* hash password butuh kolom lebih lebar; kalau gagal, berhenti supaya hash tidak terpotong */
+    if (mysql_query(mysql, "ALTER TABLE peer MODIFY password VARCHAR(128)"))
+    {
+        print(mysql_error(mysql));
+        print("gagal memperlebar kolom password, server dihentikan");
+        std::exit(EXIT_FAILURE);
+    }
     if (!column_found("peer", "inventory")) alter_table("peer", "inventory BLOB");
     if (!column_found("peer", "gems"))  alter_table("peer", "gems BIGINT DEFAULT 0");
     if (!column_found("peer", "level")) alter_table("peer", "level INT DEFAULT 1");
