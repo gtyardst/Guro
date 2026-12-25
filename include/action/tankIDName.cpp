@@ -2,7 +2,9 @@
 
 #include <cctype>
 
+#include "action/quit_to_exit.hpp"
 #include "automate/holiday.hpp"
+#include "database/trade.hpp"
 #include "tools/ban.hpp"
 #include "tools/login_ticket.hpp"
 #include "tools/terminal.hpp"
@@ -38,7 +40,14 @@ namespace
             pOthers->mysql_update_all(); // @note flush the previous session before the new one reloads.
             pOthers->displaced = true;
 
-            enet_peer_disconnect_later(peer, 0);
+            /* client lama yang sudah mati tidak pernah membalas, jadi sesinya langsung dibuang */
+            trade::cancel(peer);
+            ENetEvent old_session{};
+            old_session.peer = peer;
+            action::quit_to_exit(old_session, "", true);
+            delete pOthers;
+            peer->data = nullptr;
+            enet_peer_reset(peer);
             displaced = true;
         });
         return displaced;
@@ -133,7 +142,7 @@ void action::tankIDName(ENetEvent& event, const std::string& header)
     /* v5.62 - Thanksgiving Week */
     send_varlist(event.peer, {
         "OnSuperMainStartAcceptLogonHrdxs47254722215a",
-        1849942333u, // @note items.dat
+        im_hash, // @note items.dat
         "ubistatic-a.akamaihd.net",
         "0098/181220260/cache/",
         "cc.cz.madkite.freedom org.aqua.gg idv.aqua.bulldog com.cih.gamecih2 com.cih.gamecih com.cih.game_cih cn.maocai.gamekiller com.gmd.speedtime org.dax.attack com.x0.strai.frep com.x0.strai.free org.cheatengine.cegui org.sbtools.gamehack com.skgames.traffikrider org.sbtoods.gamehaca com.skype.ralder org.cheatengine.cegui.xx.multi1458919170111 com.prohiro.macro me.autotouch.autotouch com.cygery.repetitouch.free com.cygery.repetitouch.pro com.proziro.zacro com.slash.gamebuster",
