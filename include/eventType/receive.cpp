@@ -48,8 +48,9 @@ void receive(ENetEvent& event)
                 event.packet->dataLength - 4 - sizeof('\0')
             };
             /* paket login berisi password, jangan ditulis ke log */
-            if (header.find("tankIDPass") != std::string::npos || header.find("ltoken") != std::string::npos)
-                print("[login] paket login diterima");
+            if (header.find("tankIDPass") != std::string::npos || header.find("ltoken") != std::string::npos ||
+                header.find("changepass") != std::string::npos)
+                print("[login] paket berisi password diterima");
             else print(header.c_str());
             
             for (char &c : header) if (c == '\n') c = '|';

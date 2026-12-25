@@ -23,6 +23,8 @@
 #include "tools/vending.hpp"
 #include "tools/world_tools.hpp"
 #include "commands/moderation.hpp"
+#include "commands/travel.hpp"
+#include "commands/extra.hpp"
 
 #include "__dialog_return.hpp"
 
@@ -54,6 +56,9 @@ std::unordered_map<std::string, std::function<void(ENetEvent &, const ::hPipe &)
     {"punish", std::bind(&moderation::punish_dialog, std::placeholders::_1, std::placeholders::_2)},
     {"machine", std::bind(&machines::dialog, std::placeholders::_1, std::placeholders::_2)},
     {"resetworld", std::bind(&resetworld_confirm, std::placeholders::_1, std::placeholders::_2)},
+    {"changepass", std::bind(&changepass_dialog, std::placeholders::_1, std::placeholders::_2)},
+    {"reports", std::bind(&reports_dialog, std::placeholders::_1, std::placeholders::_2)},
+    {"fav", std::bind(&fav_dialog, std::placeholders::_1, std::placeholders::_2)},
     {"box", std::bind(&boxes::dialog, std::placeholders::_1, std::placeholders::_2)},
     {"megaphone", std::bind(&megaphone, std::placeholders::_1, std::placeholders::_2)}
 };

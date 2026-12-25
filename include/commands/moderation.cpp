@@ -13,6 +13,7 @@
 #include "tools/ban.hpp"
 #include "tools/create_dialog.hpp"
 
+#include "extra.hpp"
 #include "moderation.hpp"
 
 namespace
@@ -109,13 +110,14 @@ namespace
         mysql_query(db.mysql, query.c_str());
     }
 
-    void apply_mute(ENetEvent &event, ENetPeer *target, int minutes)
+    void apply_mute(ENetEvent &event, ENetPeer *target, int minutes, const std::string &reason = "")
     {
         ::peer &actor = data(event.peer), &other = data(target);
         if (&actor == &other || protected_from(actor, other)) return say(event, "`4You can't mute that player.``");
 
         set_mute(other.user_id, std::time(nullptr) + minutes * 60);
-        on::ConsoleMessage(target, std::format("`4You have been muted for {} minutes.``", minutes));
+        records::punishment(other.growid, actor.growid, "mute", reason.empty() ? std::format("{} minutes", minutes) : std::format("{} minutes: {}", minutes, reason));
+        on::ConsoleMessage(target, std::format("`4You have been muted for {} minutes.``{}", minutes, reason.empty() ? "" : " Reason: " + reason));
         say(event, std::format("`w{}`` muted for {} minutes.", other.growid, minutes));
     }
 
@@ -124,7 +126,7 @@ namespace
         const auto args = args_of(text);
         if (args.size() < 2) return say(event, std::format("Usage: `w/{} <name>``", action));
         if (data(event.peer).netid == 0) return;
-        if (ENetPeer *target = find_player(event, args[1], true)) moderation::act(event, action, target);
+        if (ENetPeer *target = find_player(event, args[1], true)) moderation::act(event, action, target, records::rest(text, 2));
     }
 }
 
@@ -171,7 +173,7 @@ ENetPeer *moderation::by_netid(ENetEvent &event, int netid)
     return found;
 }
 
-bool moderation::act(ENetEvent &event, const std::string &action, ENetPeer *target)
+bool moderation::act(ENetEvent &event, const std::string &action, ENetPeer *target, const std::string &reason)
 {
     ::peer &actor = data(event.peer), &other = data(target);
     if (actor.netid == 0 || other.netid == 0 || other.recent_worlds.back() != actor.recent_worlds.back()) return false;
@@ -216,6 +218,8 @@ bool moderation::act(ENetEvent &event, const std::string &action, ENetPeer *targ
     else if (action == "ban")
     {
         ban::add_world(name, other.user_id);
+        records::punishment(other.growid, actor.growid, "world ban", reason.empty() ? name : std::format("{}: {}", name, reason));
+        if (!reason.empty()) on::ConsoleMessage(target, "`4Reason:`` " + reason);
         world_message(name, std::format("`w{}`` `4bans`` `w{}`` for 1 hour. (`w/uba`` to unban)", actor.growid, other.growid));
         action::quit_to_exit(target_event, "", false);
     }
@@ -244,8 +248,9 @@ void mute(ENetEvent& event, const std::string_view text)
     if (!staff(event)) return;
     const auto args = args_of(text);
     if (args.size() < 2) return say(event, "Usage: `w/mute <name> [minutes]``");
-    const int minutes = std::clamp(args.size() > 2 ? std::atoi(args[2].c_str()) : 10, 1, 1440);
-    if (ENetPeer *target = find_player(event, args[1], false)) apply_mute(event, target, minutes);
+    const bool timed = args.size() > 2 && std::ranges::all_of(args[2], [](unsigned char c) { return std::isdigit(c); });
+    const int minutes = std::clamp(timed ? std::atoi(args[2].c_str()) : 10, 1, 1440);
+    if (ENetPeer *target = find_player(event, args[1], false)) apply_mute(event, target, minutes, records::rest(text, timed ? 3 : 2));
 }
 
 void unmute(ENetEvent& event, const std::string_view text)
@@ -346,6 +351,7 @@ void moderation::punish_dialog(ENetEvent &event, const ::hPipe &hPipe)
         else
         {
             ban::add_world(world, other.user_id);
+            records::punishment(other.growid, actor.growid, "world ban", world);
             action::quit_to_exit(target_event, "", false);
         }
         say(event, std::format("Done: {} `w{}``.", button, other.growid));

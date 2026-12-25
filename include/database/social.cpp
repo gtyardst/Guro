@@ -356,6 +356,7 @@ namespace social
 
         on::ConsoleMessage(event.peer,
             std::format("CT:[MSG]_ `6>> (Sent to `${}``)`` `${}``", pTarget->growid, message));
+        pTarget->reply_uid = pSender->user_id; // @note untuk /rgo
         on::ConsoleMessage(target_peer,
             std::format("CT:[MSG]_ `6>> from (`${}``)`` `${}``", pSender->growid, message));
         return true;

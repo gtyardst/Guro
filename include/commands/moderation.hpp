@@ -7,7 +7,7 @@ namespace moderation
     extern bool is_muted(int user_id);
     extern bool blocked_if_muted(ENetEvent &event); // @note true + pesan kalau pemain sedang di-mute
     extern bool has_world_rights(const ::world &world, int user_id, int role);
-    extern bool act(ENetEvent &event, const std::string &action, ENetPeer *target); // @note kick, pull, ban
+    extern bool act(ENetEvent &event, const std::string &action, ENetPeer *target, const std::string &reason = ""); // @note kick, pull, ban
     extern ENetPeer *by_netid(ENetEvent &event, int netid);
     extern void punish_dialog(ENetEvent &event, const ::hPipe &hPipe);
 }

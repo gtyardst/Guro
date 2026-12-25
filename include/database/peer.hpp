@@ -100,6 +100,7 @@ public:
     bool logged_in{}; // @note true once the peer has completed game logon.
     bool displaced{}; // @note true when another login took over this account; state was already saved.
     bool kicked_existing{}; // @note true when this login kicked an older session.
+    int reply_uid{}; // @note uid pengirim /msg terakhir, untuk /rgo (tidak disimpan)
     std::string remote_world{}; // @note magplant yang tersambung ke remote
     int remote_tile{-1};
     short remote_per_tap{10}; // @note berapa tile diisi remote per tap
@@ -170,6 +171,9 @@ public:
     
     std::map<std::string, std::string> client_info{}; // @note info dari paket login (untuk /check), tidak disimpan ke database
     bool title_125{true}; // @note title Level 125 dipakai
+    std::string nick{};   // @note /nick (staff), kosong = growid asli
+    std::string flag{};   // @note /flag, kosong = negara asli
+    bool radio{true};     // @note /radio, false = tidak menerima broadcast
     bool one_hit_break{false}; // @note admin-only: 1 kali pukul langsung pecah
     bool dirty{false};
 };

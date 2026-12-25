@@ -26,6 +26,8 @@ void sb(ENetEvent& event, const std::string_view text)
         std::string display = pPeer->recent_worlds.back();
         peers("", PeerSearch::EVERYONE, [&pPeer, message, display](ENetPeer *peer)
         {
+            const ::peer *listener = static_cast<::peer*>(peer->data);
+            if (!listener->radio && listener != pPeer) return; // @note /radio
             on::ConsoleMessage(peer, 
                 std::format(
                     "CP:0_PL:0_OID:_CT:[SB]_ `5** from ({}```5) in [```${}```5] ** : ```${}``",

@@ -3,6 +3,7 @@
 #include "tools/string.hpp"
 #include "tools/ban.hpp"
 
+#include "extra.hpp"
 #include "banip.hpp"
 
 namespace
@@ -31,7 +32,7 @@ void banip(ENetEvent& event, const std::string_view text)
     if (pPeer->role < role::MODERATOR) return log(event.peer, "`4You don't have permission to use this command.``");
 
     std::vector<std::string> args = readch(std::string(text), ' ');
-    if (args.size() < 2ull) return log(event.peer, "Usage: /banip <GrowID>");
+    if (args.size() < 2ull) return log(event.peer, "Usage: /banip <GrowID> [reason]");
 
     std::string ip = is_ipv4(args[1ull]) ? args[1ull] : "";
     if (ip.empty())
@@ -61,6 +62,7 @@ void banip(ENetEvent& event, const std::string_view text)
     if (protected_ip) return log(event.peer, "`4Ditolak:`` ada staff dengan role setara/lebih tinggi di IP itu.");
 
     ban::add_ip(ip);
+    records::punishment(args[1ull], pPeer->growid, "ip ban", records::rest(text, 2));
     for (ENetPeer *peer : targets)
     {
         log(peer, "`4Your IP has been banned from this server.``");

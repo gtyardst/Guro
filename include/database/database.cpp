@@ -11,6 +11,10 @@
 void mysql_gateway::create_table_if_not_exist()
 {
     int error;
+    mysql_query(mysql, "CREATE TABLE IF NOT EXISTS report (id INT AUTO_INCREMENT PRIMARY KEY, reporter VARCHAR(18) NOT NULL, target VARCHAR(18) NOT NULL, world VARCHAR(24) NOT NULL, reason VARCHAR(128) NOT NULL, created BIGINT NOT NULL)");
+    mysql_query(mysql, "CREATE TABLE IF NOT EXISTS punishment (id INT AUTO_INCREMENT PRIMARY KEY, target VARCHAR(45) NOT NULL, actor VARCHAR(18) NOT NULL, action VARCHAR(16) NOT NULL, reason VARCHAR(128) NOT NULL, created BIGINT NOT NULL)");
+    mysql_query(mysql, "CREATE TABLE IF NOT EXISTS peer_home (uid INT NOT NULL PRIMARY KEY, world VARCHAR(24) NOT NULL)");
+    mysql_query(mysql, "CREATE TABLE IF NOT EXISTS peer_fav (uid INT NOT NULL, world VARCHAR(24) NOT NULL, PRIMARY KEY (uid, world))");
     mysql_query(mysql, "CREATE TABLE IF NOT EXISTS banned_ip (ip VARCHAR(45) NOT NULL PRIMARY KEY)");
     mysql_query(mysql, "CREATE TABLE IF NOT EXISTS box_entry (world VARCHAR(24) NOT NULL, tile INT NOT NULL, uid INT NOT NULL, item_id INT NOT NULL, amount INT NOT NULL, message VARCHAR(128), created BIGINT DEFAULT 0)");
     mysql_query(mysql, "CREATE TABLE IF NOT EXISTS box_setting (world VARCHAR(24) NOT NULL, tile INT NOT NULL, public_add TINYINT NOT NULL DEFAULT 1, hide_names TINYINT NOT NULL DEFAULT 0, PRIMARY KEY (world, tile))");
@@ -105,6 +109,9 @@ void mysql_gateway::integrity()
     if (!column_found("peer", "hair_color")) alter_table("peer", "hair_color INT UNSIGNED DEFAULT 4294967040");
     if (!column_found("box_entry", "created")) alter_table("box_entry", "created BIGINT DEFAULT 0");
     if (!column_found("peer", "role")) alter_table("peer", "role TINYINT UNSIGNED DEFAULT 0");
+    if (!column_found("peer", "nick"))  alter_table("peer", "nick VARCHAR(18) NOT NULL DEFAULT ''");
+    if (!column_found("peer", "flag"))  alter_table("peer", "flag VARCHAR(4) NOT NULL DEFAULT ''");
+    if (!column_found("peer", "radio")) alter_table("peer", "radio TINYINT NOT NULL DEFAULT 1");
     if (!column_found("peer", "title125")) alter_table("peer", "title125 TINYINT DEFAULT 1");
     if (!column_found("world", "nuked")) alter_table("world", "nuked TINYINT DEFAULT 0");
 

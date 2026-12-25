@@ -135,6 +135,7 @@ void action::tankIDName(ENetEvent& event, const std::string& header)
         }
         pPeer->kicked_existing = true;
     }
+    if (!pPeer->flag.empty()) pPeer->country = pPeer->flag; // @note /flag
     pPeer->logged_in = true;
 
     send_varlist(event.peer, { "OnOverrideGDPRFromServer", 18, 1, 0, 1 });
