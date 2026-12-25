@@ -886,10 +886,14 @@ namespace
 
     for (u_short i = 0; const ::block &block : this->blocks)
     {
-        blob.push_back(block.to_packet_blob());
+        /* HoG & TM: client menunggu data tambahan di peta yang belum dikirim server, jadi macet.
+           di peta dikirim kosong, lalu dimunculkan lewat tile update (join_request.cpp) */
+        ::block sent = block;
+        if (machines::is_auto(id_to_item(sent.fg))) sent.fg = 0;
+        blob.push_back(sent.to_packet_blob());
 
         if (block.fg != 0 || block.fg!=2||block.fg!=4||block.fg!=8||block.fg!=14) // @note so we can save time
-        if (char type = get_type(id_to_item(block.fg)); type > '\x00')
+        if (char type = get_type(id_to_item(sent.fg)); type > '\x00')
         {
             blob.u8(type);
 

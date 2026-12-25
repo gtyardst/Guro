@@ -1,5 +1,6 @@
 #include "pch.hpp"
 
+#include <algorithm>
 #include "database/trade.hpp"
 #include "onVariant/ConsoleMessage.hpp"
 #include "tools/random.hpp"

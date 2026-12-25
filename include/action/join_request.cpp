@@ -1,6 +1,7 @@
 #include "pch.hpp"
 
 #include "tools/ban.hpp"
+#include "tools/machines.hpp"
 
 #include "tools/display_name.hpp"
 
@@ -69,6 +70,8 @@ void action::join_request(ENetEvent& event, const std::string &header, const std
         {
             ::blob blob = compress_state(::gamePacket{ .type = 0x04, /*PACKET_SEND_MAP_DATA*/ .state = (int)gamePacketState::EXTENDED });
             blob.push_back(world.serialize());
+            const u_int extra = static_cast<u_int>(blob.size() - 60); // @note ukuran data tambahan
+            memcpy(blob.data().data() + 56, &extra, sizeof(extra));
 
             ENetPacket *packet = enet_packet_create(blob.data().data(), blob.size(), ENET_PACKET_FLAG_RELIABLE);
             if (enet_peer_send(event.peer, 0, packet)) enet_packet_destroy(packet);
@@ -132,6 +135,13 @@ void action::join_request(ENetEvent& event, const std::string &header, const std
             )
         );
         world_lock_message(event, world);
+        for (std::size_t i = 0; i < world.blocks.size(); ++i) // @note HoG & TM, lihat world::serialize
+        {
+            if (!machines::is_auto(id_to_item(world.blocks[i].fg))) continue;
+            ::gamePacket packet{};
+            packet.punch = ::pos{ static_cast<int>(i % 100), static_cast<int>(i / 100) };
+            broadcast_tile_update(world, packet, world.blocks[i]);
+        }
         ++world.visitors;
         on::CountryState(event);
         peers(world.name, PeerSearch::WORLD, [&](ENetPeer *peer)

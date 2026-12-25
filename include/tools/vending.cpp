@@ -47,6 +47,13 @@ namespace
         return "`4not for sale``";
     }
 
+    std::string stock_status_text(int stock)
+    {
+        if (stock <= 0)  return "`4OUT OF STOCK``";
+        if (stock <= 10) return "`9RUNNING LOW``";
+        return "`2IN STOCK``";
+    }
+
     /* 0 = jumlah tidak sah */
     long long cost_of(int price, int amount)
     {
@@ -166,7 +173,7 @@ void vending::open(ENetEvent &event, ::world &world, const ::pos &pos, const ::i
 
     if (world.owner == 0)
     {
-        dialog.add_textbox("This machine only works in a `2World-Locked`` world.");
+        dialog.add_textbox("`4This machine only works in a `` `2World-Locked`` `4world.``");
         send_varlist(event.peer, { "OnDialogRequest", dialog.end_dialog("vending", "Close", "") });
         return;
     }
@@ -174,8 +181,8 @@ void vending::open(ENetEvent &event, ::world &world, const ::pos &pos, const ::i
     const bool manager = owns(world, pos, *pPeer);
     if (s.item != 0)
         dialog.add_label_with_icon("small", std::format("`2{}``", id_to_item(s.item).raw_name), s.item)
-            .add_textbox(std::format("In stock: `w{}``", s.stock))
-            .add_textbox("Price: " + price_text(s.price));
+            .add_smalltext(std::format("Stock: `w{}`` ({})  -  Price: {}", s.stock, stock_status_text(s.stock), price_text(s.price)))
+            .add_spacer("small");
 
     if (manager)
     {
@@ -183,24 +190,27 @@ void vending::open(ENetEvent &event, ::world &world, const ::pos &pos, const ::i
             dialog.add_item_picker("stockitem", "`wPut an item in``", "Choose an item to put in the machine!");
         if (s.item != 0)
         {
-            dialog.add_text_input("price", "Price:", std::to_string(std::abs(s.price)), 6)
+            dialog.add_text_input("price", "`wSet price:``", std::to_string(std::abs(s.price)), 6)
                 .add_checkbox("perlock", "Items per World Lock (off: World Locks per item)", s.price < 0)
-                .add_button("addstock", "`2Add Stock From Backpack``");
-            if (s.stock > 0) dialog.add_button("pullstock", "`4Take Out Items``");
+                .add_spacer("small")
+                .add_button("addstock", "`2+ Add Stock From Backpack``");
+            if (s.stock > 0) dialog.add_button("pullstock", "`4x Take Out Items``");
         }
-        dialog.add_textbox(std::format("Earnings: `w{}`` World Locks", s.earned));
-        if (s.earned > 0) dialog.add_button("collect", "`2Collect World Locks``");
+        dialog.add_spacer("small")
+            .add_smalltext(std::format("Earnings so far: `w{}`` World Locks", s.earned));
+        if (s.earned > 0) dialog.add_button("collect", "`2$ Collect World Locks``");
         send_varlist(event.peer, { "OnDialogRequest", dialog.end_dialog("vending", "Close", "OK") });
         return;
     }
 
     if (s.item == 0 || s.stock <= 0 || s.price == 0)
     {
-        dialog.add_textbox("This machine is out of order.");
+        dialog.add_textbox("`4This machine is currently out of order.``");
         send_varlist(event.peer, { "OnDialogRequest", dialog.end_dialog("vending", "Close", "") });
         return;
     }
-    dialog.add_text_input("amount", "How many to buy:", std::to_string(s.price < 0 ? -s.price : 1), 3)
+    dialog.add_text_input("amount", "`wHow many to buy:``", std::to_string(s.price < 0 ? -s.price : 1), 3)
+        .add_spacer("small")
         .add_button("buy", "`2Buy``");
     send_varlist(event.peer, { "OnDialogRequest", dialog.end_dialog("vending", "Close", "") });
 }
