@@ -1017,7 +1017,7 @@ else
             /* remote: kecuali menyilang seed di atas pohon, isi satu baris sekaligus */
             if (from_machine >= 0 && !(item.type == type::SEED && id_to_item(block.fg).type == type::SEED && block.fg != 0))
             {
-                remote_fill(event, *world, item, gamePacket.punch, gamePacket.pos.by_32(true), from_machine);
+                remote_fill(event, *world, item, gamePacket.punch, pPeer->pos.by_32(true), from_machine);
                 return;
             }
             if (block.fg != 0) // @note placing something ontop of exisitng block
@@ -1070,7 +1070,8 @@ else
                 (item.type != type::BACKGROUND && block.fg != 0)) return; // @note an extra check, i will later make this cleaner.
             if (item.collision == collision::FULL)
             {
-                if (gamePacket.punch == gamePacket.pos.by_32(true)) return; // @todo when moving avoid collision.
+                /* posisi di dalam paket pasang blok bisa berisi tile tujuan, jadi pakai posisi pemain di server */
+                if (gamePacket.punch == pPeer->pos.by_32(true)) return; // @todo when moving avoid collision.
             }
             switch (item.type)
             {
